@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Store } from '../store.js';
-import { chooseTextPart } from '../mail.js';
+import { chooseTextPart, messageText } from '../mail.js';
 import { finishRun, makeDigest } from '../notify.js';
 import { AppError, progressStatusLabel, type MailPage, type Submission } from '../types.js';
 
@@ -32,6 +32,104 @@ function submission(store:Store,runId:string,batchId:string,uids:number[]):Submi
     }],
   }))};
 }
+
+test('blank MIME alternatives fall back to readable HTML without attached or hidden content',()=>{
+  assert.equal(messageText({text:'  ',html:'<head>隐藏</head><script>噪声</script><p>改<b>期</b>&nbsp;至</p><div>10&#58;30 &amp; 会议室</div>'}),'改期 至\n10:30 & 会议室');
+  assert.equal(messageText({text:'原文',html:'其他'}),'原文');
+  const plain={partID:'1',type:'text',subtype:'plain',size:0};
+  const attached=[{type:'message',subtype:'rfc822'},[{...plain,partID:'2.1',size:500}]];
+  assert.equal(chooseTextPart([[plain],attached,[{...plain,partID:'3',subtype:'html',size:50}]])?.partID,'3');
+});
+
+test('identical deliveries after a UID reset keep the checkpoint and do not repeat events',()=>{
+  const ctx=fixture();
+  try{
+    const store=ctx.store,runId=String(store.beginRun().id);
+    const batch=store.savePage(runId,page([message(1)],1))!;
+    store.submit(submission(store,runId,String(batch.id),[1]));
+    const next={...page([{...message(1),uid:7},{...message(1),uid:8,contentHash:'changed'}],8),uidValidity:18};
+    assert.throws(()=>store.savePage(runId,next),{code:'UIDVALIDITY_CHANGED'});
+    const retry=store.savePage(runId,next)!;
+    const payload=submission(store,runId,String(retry.id),[7,8]);
+    payload.messages.forEach((mail,index)=>mail.source_key=store.sourceKey(18,7+index));
+    assert.deepEqual(store.submit(payload),{accepted:true,applied:1,reviews:0,reused:1,last_uid:8});
+    assert.equal((store.dashboard() as {events:unknown[]}).events.length,2);
+    assert.equal(store.scanState().last_uid,8);
+  }finally{ctx.close();}
+});
+
+test('rescheduling, cancellation and reopening preserve one task despite late mail and repeats',()=>{
+  const ctx=fixture();
+  try{
+    const store=ctx.store,runId=String(store.beginRun().id);
+    function send(uid:number,day:number,status:'scheduled'|'cancelled'|'received',due?:string){
+      const item={...message(uid),receivedAt:new Date(Date.UTC(2026,8,day)).toISOString()};
+      const batch=store.savePage(runId,page([item],8))!;
+      const payload=submission(store,runId,String(batch.id),[uid]);
+      const update=payload.messages[0].updates[0];
+      update.status=status;
+      if(status==='received')update.stage='applied';
+      update.todo=due?{title:'完成笔试',due_date:due,kind:'exam'}:null;
+      if(uid===2)update.company='示例科技  ';
+      store.submit(payload);
+      const result=store.dashboard() as {todos:{id:string;status:string;due_date:string;version:number}[];applications:{status:string}[]};
+      assert.equal(result.todos.length,1);
+      assert.equal(result.applications.length,1);
+      return {todo:result.todos[0],app:result.applications[0]};
+    }
+    const first=send(1,1,'scheduled','2026-09-11');
+    assert.equal(send(2,3,'scheduled','2026-09-13').todo.id,first.todo.id);
+    assert.equal(send(3,2,'scheduled','2026-09-12').todo.due_date,'2026-09-13');
+    const cancelled=send(4,5,'cancelled');
+    assert.equal(cancelled.todo.status,'cancelled');
+    assert.equal(cancelled.app.status,'cancelled');
+    assert.equal(send(5,4,'scheduled','2026-09-14').todo.status,'cancelled');
+    const reopened=send(6,6,'scheduled','2026-09-16');
+    assert.equal(reopened.todo.status,'open');
+    assert.equal(send(7,7,'received').app.status,'scheduled');
+    store.setTodo(reopened.todo.id,'done',reopened.todo.version);
+    assert.equal(send(8,8,'cancelled').todo.status,'done');
+  }finally{ctx.close();}
+});
+
+test('later generic acknowledgements stay on the timeline without replacing an appointment',()=>{
+  const ctx=fixture();
+  try{
+    const store=ctx.store,runId=String(store.beginRun().id);
+    for(const uid of [1,2,3]){
+      const item={...message(uid),receivedAt:new Date(Date.UTC(2026,8,uid)).toISOString()};
+      const batch=store.savePage(runId,page([item],3))!;
+      const payload=submission(store,runId,String(batch.id),[uid]);
+      const update=payload.messages[0].updates[0];
+      update.status=uid===1?'scheduled':'received';
+      if(uid===3)update.stage='screening';
+      if(uid!==1)update.todo=null;
+      store.submit(payload);
+      const result=store.dashboard() as {applications:{stage:string;status:string}[];events:unknown[];todos:unknown[]};
+      assert.equal(result.events.length,uid);
+      assert.equal(result.todos.length,1);
+      assert.equal(result.applications[0].stage,'written_test');
+      assert.equal(result.applications[0].status,'scheduled');
+    }
+  }finally{ctx.close();}
+});
+
+test('two applications for one role keep separate references and an ambiguous reply needs review',()=>{
+  const ctx=fixture();
+  try{
+    const store=ctx.store,runId=String(store.beginRun().id);
+    const batch=store.savePage(runId,page([message(1),message(2),message(3)],3))!;
+    const payload=submission(store,runId,String(batch.id),[3,2,1]);
+    payload.messages[0].updates[0].application_ref=null;
+    payload.messages[1].updates[0].application_ref='APP-2';
+    const result=store.submit(payload);
+    assert.deepEqual(result,{accepted:true,applied:2,reviews:1,last_uid:3});
+    const state=store.dashboard() as {applications:unknown[];reviews:unknown[];todos:unknown[]};
+    assert.equal(state.applications.length,2);
+    assert.equal(state.reviews.length,1);
+    assert.equal(state.todos.length,2);
+  }finally{ctx.close();}
+});
 
 test('batch coverage is exact and a replay cannot duplicate progress',()=>{
   const ctx=fixture();

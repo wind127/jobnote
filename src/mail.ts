@@ -14,6 +14,9 @@ export function chooseTextPart(structure: unknown): TextPart | null {
   const found: TextPart[] = [];
   const visit = (node: unknown): void => {
     if (!Array.isArray(node)) return;
+    const parent = node[0] as AnyRecord | undefined;
+    if (String(parent?.disposition?.type ?? '').toLowerCase() === 'attachment'
+        || String(parent?.type ?? '').toLowerCase() === 'message') return;
     for (const value of node) {
       if (Array.isArray(value)) { visit(value); continue; }
       if (!value || typeof value !== 'object') continue;
@@ -29,7 +32,7 @@ export function chooseTextPart(structure: unknown): TextPart | null {
     }
   };
   visit(structure);
-  return found.find(part => part.subtype === 'plain') ?? found.find(part => part.subtype === 'html') ?? null;
+  return found.find(part => part.subtype === 'plain' && part.size > 0) ?? found.find(part => part.subtype === 'html' && part.size > 0) ?? null;
 }
 
 function partMessage(part: TextPart, body: Buffer): Buffer {
@@ -52,11 +55,20 @@ function loadSkill(): { Imap: any; simpleParser: (input: Buffer) => Promise<AnyR
   }
 }
 
-function stripHtml(value: unknown): string {
-  if (typeof value !== 'string') return '';
-  return value.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
-    .replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/\s+/g, ' ').trim();
+export function messageText(parsed: {text?: unknown; html?: unknown}): string {
+  const plain = typeof parsed.text === 'string' ? parsed.text.trim() : '';
+  if (plain || typeof parsed.html !== 'string') return plain;
+  const entities: Record<string,string> = {nbsp:' ',amp:'&',lt:'<',gt:'>',quot:'"',apos:"'"};
+  return parsed.html.replace(/<!--[\s\S]*?-->/g,'')
+    .replace(/<(style|script|head)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '')
+    .replace(/<(?:br\b[^>]*|\/(?:p|div|li|tr|h[1-6]))>/gi,'\n')
+    .replace(/<\/?t[dh]\b[^>]*>/gi,' ').replace(/<[^>]+>/g,'')
+    .replace(/&(nbsp|amp|lt|gt|quot|apos|#\d{1,7}|#x[\da-f]{1,6});/gi,(raw,key:string)=>{
+      const name=key.toLowerCase();
+      if(name[0]!=='#')return entities[name];
+      const code=name[1]==='x'?parseInt(name.slice(2),16):Number(name.slice(1));
+      return code>=32&&code<=0x10ffff&&!(code>=0xd800&&code<=0xdfff)?String.fromCodePoint(code):raw;
+    }).replace(/[^\S\r\n]+/g,' ').replace(/ *[\r\n]+\s*/g,'\n').trim();
 }
 
 function imapCall<T>(invoke: (callback: (error: Error | null, result: T) => void) => void): Promise<T> {
@@ -167,7 +179,7 @@ export async function readPage(lastUid: number, since: string, fixedUpper: numbe
         if(!fetched || fetched.truncated){items.push({ ...base,error:'大邮件正文读取失败或超过 2 MiB' });continue;}
         try{
           const parsed=await simpleParser(partMessage(part,fetched.raw));
-          const text=String(parsed.text ?? stripHtml(parsed.html)).trim();
+          const text=messageText(parsed);
           if(!text || text.length>MAX_TEXT_CHARS){items.push({ ...base,error:'大邮件正文为空或过长，附件未解析' });continue;}
           items.push({...base,text,contentHash:createHash('sha256').update(header.raw).update(fetched.raw).digest('hex'),error:null});
         }catch{items.push({ ...base,error:'大邮件正文解析失败' });}
@@ -176,7 +188,7 @@ export async function readPage(lastUid: number, since: string, fixedUpper: numbe
       if (!item || item.truncated) { items.push({ ...base, error: '邮件正文在读取时消失或超过读取上限' }); continue; }
       try {
         const parsed = await simpleParser(item.raw);
-        const text = String(parsed.text ?? stripHtml(parsed.html)).trim();
+        const text = messageText(parsed);
         if (!text || text.length>MAX_TEXT_CHARS) { items.push({ ...base, error: '邮件没有可读取的文本正文或正文过长' }); continue; }
         items.push({ ...base,
           messageId: parsed.messageId ?? base.messageId,

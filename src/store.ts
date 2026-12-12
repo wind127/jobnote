@@ -58,6 +58,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS batch_messages (batch_id TEXT NOT NULL REFERENCES batches(id), source_key TEXT NOT NULL, uid INTEGER NOT NULL, message_id TEXT, subject TEXT NOT NULL, sender TEXT NOT NULL, received_at TEXT NOT NULL, body TEXT, content_hash TEXT, error TEXT, PRIMARY KEY(batch_id,source_key));
       CREATE TABLE IF NOT EXISTS failures (source_key TEXT PRIMARY KEY, uid INTEGER NOT NULL, subject TEXT, error TEXT NOT NULL, status TEXT NOT NULL, skip_reason TEXT, first_seen_at TEXT NOT NULL, updated_at TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS mail_sources (source_key TEXT PRIMARY KEY, uid INTEGER NOT NULL, message_id TEXT, subject TEXT NOT NULL, sender TEXT NOT NULL, received_at TEXT NOT NULL, content_hash TEXT, classification TEXT NOT NULL, created_at TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS mail_identity ON mail_sources(message_id,content_hash);
       CREATE TABLE IF NOT EXISTS applications (id TEXT PRIMARY KEY, company TEXT NOT NULL, position TEXT NOT NULL, application_ref TEXT, stage TEXT NOT NULL, status TEXT NOT NULL, last_event_at TEXT NOT NULL, manual_stage INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL DEFAULT 1);
       CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, source_key TEXT NOT NULL REFERENCES mail_sources(source_key), ordinal INTEGER NOT NULL, application_id TEXT REFERENCES applications(id), stage TEXT NOT NULL, status TEXT NOT NULL, round TEXT, occurred_at TEXT NOT NULL, evidence TEXT NOT NULL, needs_review INTEGER NOT NULL DEFAULT 0, UNIQUE(source_key,ordinal));
       CREATE TABLE IF NOT EXISTS todos (id TEXT PRIMARY KEY, application_id TEXT REFERENCES applications(id), event_id TEXT NOT NULL REFERENCES events(id), match_key TEXT NOT NULL, title TEXT NOT NULL, due_at TEXT, due_date TEXT, time_text TEXT, status TEXT NOT NULL DEFAULT 'open', manual_status INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL DEFAULT 1, UNIQUE(application_id,match_key));
@@ -247,25 +248,37 @@ export class Store {
           for (const update of msg.updates) this.validateUpdate(update,String(local.body ?? ''));
         }
       }
-      let applied = 0, reviews = 0;
-      for (const msg of payload.messages) {
+      let applied = 0, reviews = 0, reused = 0;
+      const ordered = [...payload.messages].sort((left,right)=>{
+        const first=byKey.get(left.source_key)!, second=byKey.get(right.source_key)!;
+        return Date.parse(String(first.received_at))-Date.parse(String(second.received_at)) || Number(first.uid)-Number(second.uid);
+      });
+      const applications=asRows(this.db.prepare('SELECT * FROM applications').all());
+      for (const msg of ordered) {
         const local = byKey.get(msg.source_key)!;
         if (msg.classification === 'skipped') continue;
         const exists = this.db.prepare('SELECT source_key FROM mail_sources WHERE source_key=?').get(msg.source_key);
         if (exists) continue;
+        const mailbox=msg.source_key.split(':')[0]+':INBOX:';
+        const duplicate=local.message_id && local.content_hash && this.db.prepare(
+          'SELECT 1 FROM mail_sources WHERE message_id=? AND content_hash=? AND sender=? AND subject=? AND classification=? AND source_key LIKE ? LIMIT 1'
+        ).get(String(local.message_id),String(local.content_hash),String(local.sender),String(local.subject),msg.classification,mailbox+'%');
         this.db.prepare('INSERT INTO mail_sources(source_key,uid,message_id,subject,sender,received_at,content_hash,classification,created_at) VALUES(?,?,?,?,?,?,?,?,?)').run(String(local.source_key),Number(local.uid),local.message_id as string|null,String(local.subject),String(local.sender),String(local.received_at),local.content_hash as string|null,msg.classification,nowIso());
+        if (duplicate) { reused++; continue; }
         for (const [ordinal,update] of msg.updates.entries()) {
           const company=clean(update.company,150), position=clean(update.position,150), appRef=clean(update.application_ref,100) || null;
           let app: Row | undefined;
           let needsReview=msg.classification==='uncertain' || !!update.needs_review || update.stage==='interview' || !company || !position;
           if (company && position) {
-            const candidates=asRows(this.db.prepare('SELECT * FROM applications WHERE lower(company)=? AND lower(position)=?').all(keyOf(company),keyOf(position)));
-            app=appRef ? candidates.find(row=>row.application_ref === appRef) : candidates.length===1 ? candidates[0] : undefined;
-            if (!app && candidates.length > 0 && !appRef) needsReview=true;
+            const candidates=applications.filter(row=>keyOf(String(row.company))===keyOf(company)&&keyOf(String(row.position))===keyOf(position));
+            const matching=appRef ? candidates.filter(row=>row.application_ref === appRef) : candidates;
+            app=matching.length===1 ? matching[0] : undefined;
+            if (matching.length>1 || (!app && appRef && candidates.some(row=>!row.application_ref))) needsReview=true;
             if (!app && !needsReview) {
               const id=randomUUID();
               this.db.prepare('INSERT INTO applications(id,company,position,application_ref,stage,status,last_event_at) VALUES(?,?,?,?,?,?,?)').run(id,company,position,appRef,update.stage,update.status,iso(update.occurred_at) ?? String(local.received_at));
               app=this.db.prepare('SELECT * FROM applications WHERE id=?').get(id) as Row;
+              applications.push(app);
             }
           }
           const eventId=randomUUID();
@@ -275,10 +288,13 @@ export class Store {
             reviews++;
           } else if (app) {
             applied++;
-            if (this.shouldApplyAutomaticUpdate(app,update.stage,update.status,iso(update.occurred_at)??String(local.received_at))) {
-              this.db.prepare('UPDATE applications SET stage=?,status=?,last_event_at=?,manual_stage=0,version=version+1 WHERE id=?').run(update.stage,update.status,iso(update.occurred_at)??String(local.received_at),String(app.id));
+            const occurredAt=iso(update.occurred_at)??String(local.received_at);
+            if (this.shouldApplyAutomaticUpdate(app,update.stage,update.status,occurredAt)) {
+              this.db.prepare('UPDATE applications SET stage=?,status=?,last_event_at=?,manual_stage=0,version=version+1 WHERE id=?').run(update.stage,update.status,occurredAt,String(app.id));
+              Object.assign(app,{stage:update.stage,status:update.status,last_event_at:occurredAt,manual_stage:0});
+              if (update.status==='cancelled') this.cancelTodo(String(app.id),eventId,update.stage,update.round,update.todo?.kind);
+              else if (update.todo) this.upsertTodo(String(app.id),eventId,update);
             }
-            if (update.todo) this.upsertTodo(String(app.id),eventId,update);
           }
         }
       }
@@ -288,8 +304,20 @@ export class Store {
       this.db.prepare('UPDATE batch_messages SET body=NULL WHERE batch_id=?').run(String(batch.id));
       this.reconcileReviewsInTransaction();
       this.bumpVersion();
-      return { accepted: true, applied, reviews, last_uid: Number(batch.page_end) };
+      return { accepted: true, applied, reviews, ...(reused ? {reused} : {}), last_uid: Number(batch.page_end) };
     });
+  }
+
+  private cancelTodo(appId:string,eventId:string,stage:string,round?:string|null,kind?:string|null):void {
+    const candidates=asRows(this.db.prepare(`
+      SELECT t.id,t.match_key,t.manual_status,e.round FROM todos t JOIN events e ON t.event_id=e.id
+      WHERE t.application_id=? AND t.status='open' AND e.stage=?
+    `).all(appId,stage)).filter(row=>
+      (!round || keyOf(String(row.round??''))===keyOf(round)) &&
+      (!kind || row.match_key===keyOf(`${stage}:${row.round??'default'}:${kind}`)));
+    if (candidates.length===1 && !Number(candidates[0].manual_status)) {
+      this.db.prepare("UPDATE todos SET status='cancelled',event_id=?,version=version+1 WHERE id=?").run(eventId,String(candidates[0].id));
+    }
   }
 
   private upsertTodo(appId: string, eventId: string, update: UpdateInput): void {
@@ -312,10 +340,18 @@ export class Store {
   }
 
   private shouldApplyAutomaticUpdate(app:Row,phase:string,status:string,occurredAt:string):boolean {
-    if(!Number(app.manual_stage))return this.shouldAdvanceApplication(app,phase,occurredAt);
-    if(Date.parse(occurredAt)<=Date.parse(String(app.last_event_at)))return false;
+    if (phase==='applied' && app.stage!=='applied') return false;
+    if (app.stage==='rejected' && phase!=='rejected') return false;
     const current=STAGES.indexOf(String(app.stage) as typeof STAGES[number]);
     const incoming=STAGES.indexOf(phase as typeof STAGES[number]);
+    // A generic acknowledgement is timeline evidence, not a change of appointment.
+    if(status==='received'||status==='unknown'){
+      if(incoming<current)return false;
+      if(incoming===current&&app.status!=='unknown'&&app.status!=='received')return false;
+      if(incoming===current&&app.status==='received'&&status==='unknown')return false;
+    }
+    if(!Number(app.manual_stage))return this.shouldAdvanceApplication(app,phase,occurredAt);
+    if(Date.parse(occurredAt)<=Date.parse(String(app.last_event_at)))return false;
     if(current<0||incoming<0||String(app.stage)==='rejected')return false;
     if(incoming>current)return true;
     if(incoming!==current)return false;
@@ -503,10 +539,13 @@ export class Store {
       this.db.prepare('UPDATE applications SET stage=?,status=?,last_event_at=?,manual_stage=0,version=version+1 WHERE id=?').run(phase,result,String(event.occurred_at),String(app.id));
     }
     const lastTask=[...members].reverse().find(member=>member.todo_json);
-    if(lastTask&&this.shouldAdvanceApplication(app,phase,String(event.occurred_at))){
+    if(isCurrent && result==='cancelled'){
+      this.cancelTodo(String(app.id),String(event.id),phase,event.round as string|null);
+    }else if(lastTask && isCurrent){
       const taskEvent=this.db.prepare('SELECT * FROM events WHERE source_key=? AND ordinal=?').get(String(lastTask.source_key),Number(lastTask.ordinal)) as Row;
       this.upsertTodo(String(app.id),String(taskEvent.id),{stage:phase as UpdateInput['stage'],status:result as UpdateInput['status'],round:taskEvent.round as string|null,todo:JSON.parse(String(lastTask.todo_json)),evidence:String(taskEvent.evidence),company:String(app.company),position:String(app.position)});
     }
+    if(isCurrent)Object.assign(app,{stage:phase,status:result,last_event_at:event.occurred_at,manual_stage:0});
   }
 
   private reconcileReviewsInTransaction(dryRun=false): {groups:number;notifications:number;unresolved:number} {
