@@ -13,3 +13,5 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm test
+      - name: Run offline quality cases
+        run: node evals/quality.mjs

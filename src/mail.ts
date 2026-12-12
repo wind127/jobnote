@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module';
+import { parseFragment, type DefaultTreeAdapterTypes } from 'parse5';
 import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { existsSync } from 'node:fs';
@@ -41,7 +42,7 @@ function partMessage(part: TextPart, body: Buffer): Buffer {
   return Buffer.concat([Buffer.from(`Content-Type: text/${part.subtype}; charset=${charset}\r\nContent-Transfer-Encoding: ${encoding}\r\n\r\n`),body]);
 }
 
-function loadSkill(): { Imap: any; simpleParser: (input: Buffer) => Promise<AnyRecord> } {
+function loadSkill(): { Imap: any; simpleParser: (input: Buffer, options?: {skipHtmlToText: boolean}) => Promise<AnyRecord> } {
   const directory = process.env.QQEXMAIL_SKILL_DIR;
   if (!directory) throw new AppError('SKILL_CONFIG', '需要设置 QQEXMAIL_SKILL_DIR，指向已安装的 qqexmail 技能。');
   const root = resolve(directory);
@@ -55,20 +56,30 @@ function loadSkill(): { Imap: any; simpleParser: (input: Buffer) => Promise<AnyR
   }
 }
 
+const nonBody = new Set(['head', 'title', 'style', 'script', 'template', 'noscript']);
+const blocks = new Set(['br', 'p', 'div', 'li', 'tr', 'section', 'article', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
+
 export function messageText(parsed: {text?: unknown; html?: unknown}): string {
   const plain = typeof parsed.text === 'string' ? parsed.text.trim() : '';
   if (plain || typeof parsed.html !== 'string') return plain;
-  const entities: Record<string,string> = {nbsp:' ',amp:'&',lt:'<',gt:'>',quot:'"',apos:"'"};
-  return parsed.html.replace(/<!--[\s\S]*?-->/g,'')
-    .replace(/<(style|script|head)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '')
-    .replace(/<(?:br\b[^>]*|\/(?:p|div|li|tr|h[1-6]))>/gi,'\n')
-    .replace(/<\/?t[dh]\b[^>]*>/gi,' ').replace(/<[^>]+>/g,'')
-    .replace(/&(nbsp|amp|lt|gt|quot|apos|#\d{1,7}|#x[\da-f]{1,6});/gi,(raw,key:string)=>{
-      const name=key.toLowerCase();
-      if(name[0]!=='#')return entities[name];
-      const code=name[1]==='x'?parseInt(name.slice(2),16):Number(name.slice(1));
-      return code>=32&&code<=0x10ffff&&!(code>=0xd800&&code<=0xdfff)?String.fromCodePoint(code):raw;
-    }).replace(/[^\S\r\n]+/g,' ').replace(/ *[\r\n]+\s*/g,'\n').trim();
+
+  // Some mail generators put plain preheader text inside an explicit head element.
+  const html = parsed.html.replace(/<head\b[^>]*>[\s\S]*?<\/head\s*>/gi, '');
+  const stack: (DefaultTreeAdapterTypes.ChildNode | string)[] = parseFragment(html).childNodes.reverse();
+  const output: string[] = [];
+  while (stack.length) {
+    const node = stack.pop()!;
+    if (typeof node === 'string') { output.push(node); continue; }
+    if ('value' in node) { output.push(node.value); continue; }
+    if (!('tagName' in node) || nonBody.has(node.tagName)) continue;
+    if (node.attrs.some(({name, value}) => name === 'hidden' ||
+      (name === 'style' && /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)\s*(?:!important\s*)?(?:;|$)/i.test(value)))) continue;
+
+    const boundary = blocks.has(node.tagName) ? '\n' : ['td', 'th'].includes(node.tagName) ? ' ' : '';
+    if (boundary) { output.push(boundary); stack.push(boundary); }
+    for (let i = node.childNodes.length - 1; i >= 0; i--) stack.push(node.childNodes[i]);
+  }
+  return output.join('').replace(/[^\S\r\n]+/g, ' ').replace(/ *[\r\n]+\s*/g, '\n').trim();
 }
 
 function imapCall<T>(invoke: (callback: (error: Error | null, result: T) => void) => void): Promise<T> {
@@ -178,7 +189,7 @@ export async function readPage(lastUid: number, since: string, fixedUpper: numbe
         const fetched=(await fetchMany(conn,[uid],part.partID)).get(uid);
         if(!fetched || fetched.truncated){items.push({ ...base,error:'大邮件正文读取失败或超过 2 MiB' });continue;}
         try{
-          const parsed=await simpleParser(partMessage(part,fetched.raw));
+          const parsed=await simpleParser(partMessage(part,fetched.raw), {skipHtmlToText:true});
           const text=messageText(parsed);
           if(!text || text.length>MAX_TEXT_CHARS){items.push({ ...base,error:'大邮件正文为空或过长，附件未解析' });continue;}
           items.push({...base,text,contentHash:createHash('sha256').update(header.raw).update(fetched.raw).digest('hex'),error:null});
@@ -187,7 +198,7 @@ export async function readPage(lastUid: number, since: string, fixedUpper: numbe
       }
       if (!item || item.truncated) { items.push({ ...base, error: '邮件正文在读取时消失或超过读取上限' }); continue; }
       try {
-        const parsed = await simpleParser(item.raw);
+        const parsed = await simpleParser(item.raw, {skipHtmlToText:true});
         const text = messageText(parsed);
         if (!text || text.length>MAX_TEXT_CHARS) { items.push({ ...base, error: '邮件没有可读取的文本正文或正文过长' }); continue; }
         items.push({ ...base,

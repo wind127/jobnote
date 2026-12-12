@@ -18,5 +18,8 @@
     "@types/node": "^22.0.0",
     "typescript": "^5.0.0"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "parse5": "8.1.1"
+  }
 }

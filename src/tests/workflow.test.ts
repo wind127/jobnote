@@ -41,6 +41,16 @@ test('blank MIME alternatives fall back to readable HTML without attached or hid
   assert.equal(chooseTextPart([[plain],attached,[{...plain,partID:'3',subtype:'html',size:50}]])?.partID,'3');
 });
 
+test('HTML bodies ignore nested hidden previews while keeping visible dates and entities',()=>{
+  const html='<div hidden="hidden"><div>旧面试 9:00</div>忽略</div>'+
+    '<span style="color:red; DISPLAY: none !important">旧日期</span>'+
+    '<p>改期至<b>周五</b> &ndash; 10&#58;00</p><div style="visibility:hidden">旧地址</div>'+
+    '<table><tr><td>地点</td><td>A 室</td></tr></table>';
+  assert.equal(messageText({html}),'改期至周五 – 10:00\n地点 A 室');
+  assert.equal(messageText({html:'<template>旧通知</template><b>收到</b>'}),'收到');
+  assert.equal(messageText({html:'<span hidden>隐藏</span>'}),'');
+});
+
 test('identical deliveries after a UID reset keep the checkpoint and do not repeat events',()=>{
   const ctx=fixture();
   try{
