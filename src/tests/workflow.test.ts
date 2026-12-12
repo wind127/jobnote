@@ -36,6 +36,8 @@ function submission(store:Store,runId:string,batchId:string,uids:number[]):Submi
 test('blank MIME alternatives fall back to readable HTML without attached or hidden content',()=>{
   assert.equal(messageText({text:'  ',html:'<head>隐藏</head><script>噪声</script><p>改<b>期</b>&nbsp;至</p><div>10&#58;30 &amp; 会议室</div>'}),'改期 至\n10:30 & 会议室');
   assert.equal(messageText({text:'原文',html:'其他'}),'原文');
+  assert.equal(messageText({text:'\u200b',html:'<p style="mso-hide:all">旧通知</p>新通知'}),'新通知');
+  assert.equal(messageText({html:'<span style="display:/**/none!important">旧通知</span>面试'}),'面试');
   const plain={partID:'1',type:'text',subtype:'plain',size:0};
   const attached=[{type:'message',subtype:'rfc822'},[{...plain,partID:'2.1',size:500}]];
   assert.equal(chooseTextPart([[plain],attached,[{...plain,partID:'3',subtype:'html',size:50}]])?.partID,'3');

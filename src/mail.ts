@@ -61,7 +61,8 @@ const blocks = new Set(['br', 'p', 'div', 'li', 'tr', 'section', 'article', 'h1'
 
 export function messageText(parsed: {text?: unknown; html?: unknown}): string {
   const plain = typeof parsed.text === 'string' ? parsed.text.trim() : '';
-  if (plain || typeof parsed.html !== 'string') return plain;
+  if (plain.replace(/[\p{Cf}\s]/gu, '') || typeof parsed.html !== 'string')
+    return plain.replace(/[\p{Cf}\s]/gu, '') ? plain : '';
 
   // Some mail generators put plain preheader text inside an explicit head element.
   const html = parsed.html.replace(/<head\b[^>]*>[\s\S]*?<\/head\s*>/gi, '');
@@ -73,7 +74,8 @@ export function messageText(parsed: {text?: unknown; html?: unknown}): string {
     if ('value' in node) { output.push(node.value); continue; }
     if (!('tagName' in node) || nonBody.has(node.tagName)) continue;
     if (node.attrs.some(({name, value}) => name === 'hidden' ||
-      (name === 'style' && /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)\s*(?:!important\s*)?(?:;|$)/i.test(value)))) continue;
+      (name === 'style' && /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden|mso-hide\s*:\s*all)\s*(?:!important\s*)?(?:;|$)/i
+        .test(value.replace(/\/\*[\s\S]*?\*\//g, ''))))) continue;
 
     const boundary = blocks.has(node.tagName) ? '\n' : ['td', 'th'].includes(node.tagName) ? ' ' : '';
     if (boundary) { output.push(boundary); stack.push(boundary); }
