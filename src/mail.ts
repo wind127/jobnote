@@ -42,18 +42,38 @@ function partMessage(part: TextPart, body: Buffer): Buffer {
   return Buffer.concat([Buffer.from(`Content-Type: text/${part.subtype}; charset=${charset}\r\nContent-Transfer-Encoding: ${encoding}\r\n\r\n`),body]);
 }
 
-function loadSkill(): { Imap: any; simpleParser: (input: Buffer, options?: {skipHtmlToText: boolean}) => Promise<AnyRecord> } {
-  const directory = process.env.QQEXMAIL_SKILL_DIR;
-  if (!directory) throw new AppError('SKILL_CONFIG', '需要设置 QQEXMAIL_SKILL_DIR，指向已安装的 qqexmail 技能。');
+export function skillDirectory(): string {
+  const path = process.env.QQEXMAIL_SKILL_DIR?.trim();
+  // The original template shipped with a non-existent Windows path.
+  return !path || path === String.raw`C:\Users\your-name\.qwenworkcn\skills\qqexmail` ? '' : path;
+}
+
+export function loadMailDependencies(): { Imap: any; simpleParser: (input: Buffer, options?: {skipHtmlToText: boolean}) => Promise<AnyRecord> } {
+  const directory = skillDirectory();
   const root = resolve(directory);
   const manifest = join(root, 'package.json');
-  if (!existsSync(join(root, 'SKILL.md')) || !existsSync(manifest)) throw new AppError('SKILL_NOT_FOUND', 'qqexmail 技能目录缺少 SKILL.md 或 package.json。');
-  const requireSkill = createRequire(manifest);
-  try {
-    return { Imap: requireSkill('imap'), simpleParser: requireSkill('mailparser').simpleParser };
-  } catch {
-    throw new AppError('SKILL_DEPENDENCIES', 'qqexmail 依赖尚未安装，请在技能目录运行 npm install。');
+  if (directory && (!existsSync(join(root, 'SKILL.md')) || !existsSync(manifest))) {
+    throw new AppError('SKILL_NOT_FOUND', '请检查 qqexmail 目录，或取消 QQEXMAIL_SKILL_DIR 后使用项目依赖。');
   }
+  const load = createRequire(directory ? manifest : import.meta.url);
+  try {
+    const Imap = load('imap');
+    const { simpleParser } = load('mailparser');
+    if (typeof Imap !== 'function' || typeof simpleParser !== 'function') throw new Error();
+    return { Imap, simpleParser };
+  } catch {
+    if (directory) throw new AppError('SKILL_DEPENDENCIES', '请检查 qqexmail 依赖，或取消 QQEXMAIL_SKILL_DIR 后使用项目依赖。');
+    throw new AppError('MAIL_DEPENDENCIES', '请在项目目录运行 npm ci 安装收信依赖。');
+  }
+}
+
+export function mailConfigStatus() {
+  const account = process.env.EXMAIL_ACCOUNT ?? '';
+  const auth = process.env.EXMAIL_AUTH_CODE ?? '';
+  return {
+    mail_account_configured: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(account) && account !== 'your-name@your-company.com',
+    mail_auth_configured: auth.trim().length >= 6 && auth !== 'your-client-authorization-code',
+  };
 }
 
 const nonBody = new Set(['head', 'title', 'style', 'script', 'template', 'noscript']);
@@ -144,8 +164,9 @@ function sinceDate(value: string): string {
 }
 
 export async function readPage(lastUid: number, since: string, fixedUpper: number | null, limit = 100): Promise<MailPage> {
-  if (!process.env.EXMAIL_ACCOUNT || !process.env.EXMAIL_AUTH_CODE) throw new AppError('MAIL_CONFIG', '需要在本地设置 EXMAIL_ACCOUNT 和 EXMAIL_AUTH_CODE。');
-  const { Imap, simpleParser } = loadSkill();
+  const config = mailConfigStatus();
+  if (!config.mail_account_configured || !config.mail_auth_configured) throw new AppError('MAIL_CONFIG', '需要在本地设置 EXMAIL_ACCOUNT 和 EXMAIL_AUTH_CODE。');
+  const { Imap, simpleParser } = loadMailDependencies();
   const conn = new Imap({
     user: process.env.EXMAIL_ACCOUNT,
     password: process.env.EXMAIL_AUTH_CODE,

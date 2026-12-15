@@ -19,7 +19,7 @@
 ### 正式部署
 
 1. 安装或复用下方的本机服务，保留已有 `.env` 和 `data/`。启动岗位表无需密钥，可先完成构建。若用户只用自己的求职表，直接走[表格导入](#用自己的求职表)，无需邮箱或微信。
-2. [接入邮箱](#手动接入自己的邮箱)。检查 `qqexmail` 的依赖和 `doctor` 输出，仅提示用户在本机补缺失项。授权码不要发到聊天、日志或仓库。配置后重新检查，继续部署。
+2. [接入邮箱](#手动接入自己的邮箱)。用 `doctor` 检查收信依赖和配置，仅提示用户在本机补缺失项。授权码不要发到聊天、日志或仓库。配置后重新检查，继续部署。
 3. 获得读信授权后，按[整理流程](docs/QWENWORK_TASK.md)手动执行一轮 `begin → batch / submit → ai-batch / ai-submit → finish`，首次覆盖近 30 天。**先只在本机核实**轮次完成、网页可查岗位和待办。没有新邮件时如实报告。读信失败或需决定是否跳过时保留现场，不能只凭 `doctor` 通过就算接通。
 4. 给出项目目录、网址、数据位置和重启命令。只在用户选用并授权时配置[定时整理和微信私聊](#接入真实邮箱与微信提醒)，分别说明哪些功能已验证。
 
@@ -35,7 +35,7 @@ npm run build
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-复用已安装的 [qqexmail 技能](docs/QQEXMAIL_REFERENCE.md)。若未安装，请用户在本机安装该技能或提供可信安装目录，再继续。确认其 `imap` 和 `mailparser` 依赖可用。在本地 `.env` 补齐 `QQEXMAIL_SKILL_DIR`、`EXMAIL_ACCOUNT` 和 `EXMAIL_AUTH_CODE`（客户端授权码）。运行下列命令，三项布尔值应为 `true`。网页服务本身不会读信，需另开终端执行上方整理流程。
+`npm ci` 已安装收信依赖。只在本机 `.env` 填写 `EXMAIL_ACCOUNT`（企业邮箱地址）和 `EXMAIL_AUTH_CODE`（客户端授权码）。运行下列命令，确认 `mail_dependencies_ready`、`mail_account_configured` 和 `mail_auth_configured` 均为 `true`。默认安装时 `skill_dir_configured: false` 正常，已有用户可保留[可选的技能目录](docs/QQEXMAIL_REFERENCE.md)。网页服务本身不会读信，需另开终端执行上方整理流程。
 
 ```powershell
 node --env-file=.env dist/cli.js doctor
@@ -63,7 +63,7 @@ node --env-file=.env dist/cli.js serve
 - **安排太多，怕错过截止时间。** 待办区分待处理、逾期和已完成，标出 24 / 48 小时内到期的事项，可搜索、完成和撤销。
 - **已经有一张秋招表。** 粘贴表格或上传 TXT、TSV 文件，经核对后补充已有进度。窄屏会切换为卡片，各页保留自己的筛选。
 
-目前是**本机单用户预发布版**：支持一个腾讯企业邮箱收件箱，复用本机 [`qqexmail` 技能](docs/QQEXMAIL_REFERENCE.md)。千问办公负责定时整理，并可通过已连接的微信 IM 频道发送摘要。Gmail、普通 QQ 邮箱和教育邮箱尚未接入。**无人值守定时运行和真实微信送达仍待联调。**
+目前是**本机单用户预发布版**：支持一个腾讯企业邮箱收件箱，[使用只读 IMAP](docs/QQEXMAIL_REFERENCE.md)。千问办公负责定时整理，并可通过已连接的微信 IM 频道发送摘要。Gmail、普通 QQ 邮箱和教育邮箱尚未接入。**无人值守定时运行和真实微信送达仍待联调。**
 
 ## 接入真实邮箱与微信提醒
 
@@ -102,4 +102,4 @@ node --env-file=.env dist/cli.js serve
 
 更多资料：[产品与工程规格](SPEC.md) · [独立评审](docs/INDEPENDENT_REVIEW.md) · [qqexmail 接入](docs/QQEXMAIL_REFERENCE.md)。开发检查：`npm run check`、`npm test`。
 
-`.env` 和 `data/` 不会提交到 GitHub；请勿上传自己的邮件内容或密钥。项目采用 [MIT 许可](LICENSE)，`qqexmail` 技能由用户自行安装，未包含在仓库中。
+`.env` 和 `data/` 不会提交到 GitHub；请勿上传自己的邮件内容或密钥。项目采用 [MIT 许可](LICENSE)。

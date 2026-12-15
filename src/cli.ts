@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Store } from './store.js';
 import { AiReviewService } from './ai-review.js';
-import { readPage } from './mail.js';
+import { loadMailDependencies, mailConfigStatus, readPage, skillDirectory } from './mail.js';
 import { finishRun, makeDigest } from './notify.js';
 import { startWeb } from './web.js';
 import { AppError, type Submission } from './types.js';
@@ -92,14 +92,20 @@ async function main():Promise<void>{
     }else if(command==='finish')result=finishRun(store);
     else if(command==='digest')result=makeDigest(store);
     else if(command==='doctor'){
-      const skill=process.env.QQEXMAIL_SKILL_DIR??'';
-      const account=process.env.EXMAIL_ACCOUNT??'';
-      const auth=process.env.EXMAIL_AUTH_CODE??'';
+      const skill = skillDirectory();
+      let dependencyError: string | undefined;
+      try {
+        loadMailDependencies();
+      } catch (error) {
+        if (!(error instanceof AppError)) throw error;
+        dependencyError = error.message;
+      }
       result={
         node:process.version,
         skill_dir_configured:!!skill && existsSync(join(skill,'SKILL.md')) && existsSync(join(skill,'package.json')),
-        mail_account_configured:/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(account) && !/your-|example|placeholder/i.test(account),
-        mail_auth_configured:auth.length>=6 && !/your-|example|placeholder/i.test(auth),
+        mail_dependencies_ready:!dependencyError,
+        dependency_error:dependencyError,
+        ...mailConfigStatus(),
         data_dir:dataDir,
       };
     }
