@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 356" width="1200" height="356" role="img" aria-labelledby="title desc">
+  <title id="title">JobNote · 三封通知，先回哪一封？</title>
+  <desc id="desc">虚构邮件的截止顺序。青屿智能的 Offer 还剩 6 小时，澄光科技的笔试还剩 36 小时，木序网络的一面在 68 小时后。</desc>
+  <rect width="1200" height="356" rx="22" fill="#102440"/>
+  <g font-family="Inter, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" fill="#f6faff">
+    <path d="M58 52h39v29H58z M58 54l19.5 15L97 54" stroke="#8cc9ff" stroke-width="3.2" stroke-linejoin="round" fill="none"/>
+    <text x="114" y="77" font-size="30" font-weight="700">3 封招聘邮件</text>
+    <text x="1144" y="77" font-size="24" text-anchor="end" fill="#bcd4ed">首次演示  /  按时间先后</text>
+    <path d="M60 152H1141" stroke="#5b7797" stroke-width="3" stroke-dasharray="5 8"/>
+    <path d="M60 152H155" stroke="#ffaf75" stroke-width="4"/>
+    <path d="M1141 152l-14-8v16z" fill="#bcd4ed"/>
+    <circle cx="60" cy="152" r="5" fill="white"/>
+    <text x="60" y="131" fill="#bcd4ed" text-anchor="middle" font-size="20">现在</text>
+    <circle cx="155" cy="152" r="24" fill="#ffad68" opacity=".22"/>
+    <circle cx="155" cy="152" r="13" fill="#ffad68"/>
+    <circle cx="575" cy="152" r="10" fill="#80dec9"/>
+    <circle cx="1023" cy="152" r="10" fill="#8cc9ff"/>
+    <g text-anchor="middle">
+      <g font-size="36" font-weight="700">
+        <text x="155" y="221" fill="#ffb475">6 小时</text>
+        <text x="575" y="221" fill="#80dec9">36 小时</text>
+        <text x="1023" y="221" fill="#8cc9ff">68 小时</text>
+      </g>
+      <g font-size="29" font-weight="600">
+        <text x="155" y="265">回复 Offer</text>
+        <text x="575" y="265">完成在线笔试</text>
+        <text x="1023" y="265">参加一面</text>
+      </g>
+      <g font-size="23" fill="#bcd4ed">
+        <text x="155" y="308">青屿智能</text>
+        <text x="575" y="308">澄光科技</text>
+        <text x="1023" y="308">木序网络</text>
+      </g>
+    </g>
+  </g>
+</svg>

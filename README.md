@@ -1,25 +1,35 @@
 # 求职记 · JobNote
 
-**今晚得回 Offer，明天有笔试，下周的一面又改期了。** 打开求职记，按岗位看进度、按截止时间看待办，遇到不确定的更新还能回查原邮件。
+**三封招聘邮件摆在眼前。先回 Offer，还是先做笔试？**
 
-[免邮箱试用](#先看演示) · [查看待办页面](docs/images/module-todos-demo.png) · [接入腾讯企业邮箱](#手动接入自己的邮箱)
+同时投了十几家公司，最怕漏看一封改期邮件。求职记把岗位、阶段和截止时间排到一张表里。时间记不准，点「查看进展」就能核对原通知。
 
-![用三条虚构邮件生成的岗位进展表，能同时看到 Offer、面试、笔试的下一步和紧急度](docs/images/demo-pipeline.png)
+**[一键部署](#一键部署)** · [看岗位表](docs/images/demo-pipeline.png) · [看待办](docs/images/module-todos-demo.png) · [接入腾讯企业邮箱](#手动接入自己的邮箱)
 
-*图中为虚构数据。看到“24 小时内”时，点「查看进展」核对通知。也可以直接在表格里改阶段，保存后会留下记录。*
+[![三封虚构邮件生成的时间线。青屿智能的 Offer 还剩 6 小时，澄光科技的笔试还剩 36 小时，木序网络的一面在 68 小时后。](docs/images/deadlines.svg)](docs/images/demo-pipeline.png)
+
+## 一键部署
+
+复制给能运行终端命令的 AI 助手。演示使用虚构邮件，无需邮箱账号。
+
+```text
+在本机启动 https://github.com/wind127/jobnote 的演示，确认有「回复 Offer」待办后给我网址。
+```
 
 ## 先看演示
 
-需要 Node.js 22.13+。演示无需邮箱账号，数据均为虚构。
+准备 Git 和 Node.js 22.13+，在终端运行以下命令。
 
-```powershell
+```sh
 git clone https://github.com/wind127/jobnote.git
 cd jobnote
 npm ci
 npm run demo
 ```
 
-打开 <http://127.0.0.1:3211>。试着搜索「青屿智能」，再切到「待办事项」找到待回复的 Offer。
+打开 [本机演示](http://127.0.0.1:3211)，搜「青屿智能」，在「待办事项」中找到「回复 Offer」。切回岗位表，试着修改阶段，保存后点「查看进展」看记录。按 Ctrl+C 停止。
+
+![演示中三家公司的进展表，Offer 和笔试分别标出 24 小时、48 小时内到期](docs/images/demo-pipeline.png)
 
 ## 哪些通知值得马上处理
 
@@ -29,13 +39,12 @@ npm run demo
 
 目前是**本机单用户预发布版**：支持一个腾讯企业邮箱收件箱，复用本机 [`qqexmail` 技能](docs/QQEXMAIL_REFERENCE.md)。千问办公负责定时整理，并可通过已连接的微信 IM 频道发送摘要。Gmail、普通 QQ 邮箱和教育邮箱尚未接入。**无人值守定时运行和真实微信送达仍待联调。**
 
-## 复制给千问办公：自动部署
+## 接入真实邮箱与微信提醒
 
-适用于 **Windows + 千问办公桌面端**。复制下面这段即可；部署步骤见下方说明，缺少的配置由助手提示你补齐。
+已在 Windows 的千问办公桌面端连接微信私聊，并已配置 `qqexmail` 时，可把下句发给千问办公。**这会读取真实邮件、创建定时任务并发送微信摘要。** 仅想试用请用上方演示。
 
 ```text
-请部署 https://github.com/wind127/jobnote，
-按 README 的“自动部署说明”完成邮箱接入、每 4 小时 AI 整理和微信私聊推送，并验证运行结果。
+按 https://github.com/wind127/jobnote 的「自动部署说明」接入企业邮箱，每 4 小时整理并验证微信私聊送达。
 ```
 
 <details>
@@ -57,11 +66,11 @@ npm run demo
 
 ## 手动接入自己的邮箱
 
-先安装并配置 `qqexmail` 技能，再在项目目录执行：
+先按[演示步骤](#先看演示)克隆仓库并运行 `npm ci`，再安装并配置 `qqexmail` 技能。在项目目录用 PowerShell 执行以下命令。
 
 ```powershell
 npm run build
-Copy-Item .env.example .env
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
 在 `.env` 中填写技能目录、腾讯企业邮箱账号和客户端授权码。然后运行：
