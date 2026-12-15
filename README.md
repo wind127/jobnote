@@ -10,26 +10,52 @@
 
 ## 一键部署
 
-复制给能运行终端命令的 AI 助手。演示使用虚构邮件，无需邮箱账号。
+发给能在 Windows 本机执行命令的千问办公。默认整理一个腾讯企业邮箱，微信提醒可选。**邮件正文会交给执行整理的助手处理**，请先确认可以使用这个邮箱。
 
 ```text
-在本机启动 https://github.com/wind127/jobnote 的演示，确认有「回复 Offer」待办后给我网址。
+按 https://github.com/wind127/jobnote 的 README「正式部署」接入我的企业邮箱，跑通首次整理，缺配置再提示我本机补齐。
 ```
 
-## 先看演示
+### 正式部署
 
-准备 Git 和 Node.js 22.13+，在终端运行以下命令。
+1. 安装或复用下方的本机服务，保留已有 `.env` 和 `data/`。启动岗位表无需密钥，可先完成构建。若用户只用自己的求职表，直接走[表格导入](#用自己的求职表)，无需邮箱或微信。
+2. [接入邮箱](#手动接入自己的邮箱)。检查 `qqexmail` 的依赖和 `doctor` 输出，仅提示用户在本机补缺失项。授权码不要发到聊天、日志或仓库。配置后重新检查，继续部署。
+3. 获得读信授权后，按[整理流程](docs/QWENWORK_TASK.md)手动执行一轮 `begin → batch / submit → ai-batch / ai-submit → finish`，首次覆盖近 30 天。**先只在本机核实**轮次完成、网页可查岗位和待办。没有新邮件时如实报告。读信失败或需决定是否跳过时保留现场，不能只凭 `doctor` 通过就算接通。
+4. 给出项目目录、网址、数据位置和重启命令。只在用户选用并授权时配置[定时整理和微信私聊](#接入真实邮箱与微信提醒)，分别说明哪些功能已验证。
 
-```sh
+## 手动接入自己的邮箱
+
+准备 Git、Node.js 22.13+。已有项目直接进入原目录。
+
+```powershell
 git clone https://github.com/wind127/jobnote.git
 cd jobnote
 npm ci
-npm run demo
+npm run build
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-打开 [本机演示](http://127.0.0.1:3211)，搜「青屿智能」，在「待办事项」中找到「回复 Offer」。切回岗位表，试着修改阶段，保存后点「查看进展」看记录。按 Ctrl+C 停止。
+复用已安装的 [qqexmail 技能](docs/QQEXMAIL_REFERENCE.md)。若未安装，请用户在本机安装该技能或提供可信安装目录，再继续。确认其 `imap` 和 `mailparser` 依赖可用。在本地 `.env` 补齐 `QQEXMAIL_SKILL_DIR`、`EXMAIL_ACCOUNT` 和 `EXMAIL_AUTH_CODE`（客户端授权码）。运行下列命令，三项布尔值应为 `true`。网页服务本身不会读信，需另开终端执行上方整理流程。
 
-![演示中三家公司的进展表，Offer 和笔试分别标出 24 小时、48 小时内到期](docs/images/demo-pipeline.png)
+```powershell
+node --env-file=.env dist/cli.js doctor
+node --env-file=.env dist/cli.js serve
+```
+
+打开 [岗位表](http://127.0.0.1:3210)。默认数据目录是 `data/`，可用 `JOBNOTE_DATA_DIR` 和 `JOBNOTE_PORT` 指定持久目录与端口。按 Ctrl+C 停止。以后在同一目录运行最后一行即可。
+
+### 用自己的求职表
+
+只需完成克隆、安装和构建，运行 `node --env-file=.env dist/cli.js serve`。在网页点「导入已有进度」，粘贴制表符分隔的记录，或上传 TXT / TSV，点击「交给 AI 核对」。请助手在项目目录按[核对队列](docs/QWENWORK_TASK.md#ai-核对队列)执行 `ai-batch` 和 `ai-submit`，逐批处理后刷新，核对岗位、原始备注或待补证据。仅导入表格时跳过邮件轮次和微信推送。
+
+![岗位进展示例。虚构邮件中 Offer 和笔试分别标出 24 小时、48 小时内到期](docs/images/demo-pipeline.png)
+
+<details>
+<summary>可选 · 用虚构邮件预览</summary>
+
+安装依赖后执行 `npm run demo`，在 [3211 端口](http://127.0.0.1:3211) 搜「青屿智能」。演示记录与自己的求职表分开，按 Ctrl+C 停止。
+
+</details>
 
 ## 哪些通知值得马上处理
 
@@ -41,48 +67,12 @@ npm run demo
 
 ## 接入真实邮箱与微信提醒
 
-已在 Windows 的千问办公桌面端连接微信私聊，并已配置 `qqexmail` 时，可把下句发给千问办公。**这会读取真实邮件、创建定时任务并发送微信摘要。** 仅想试用请用上方演示。
+仅在已授权定时读信和微信发送、且千问办公桌面端已连接本人微信私聊时启用。电脑要保持唤醒。
 
-```text
-按 https://github.com/wind127/jobnote 的「自动部署说明」接入企业邮箱，每 4 小时整理并验证微信私聊送达。
-```
+1. 首轮整理成功后，按[任务说明](docs/QWENWORK_TASK.md)在千问办公[创建或复用定时任务](https://docs.qwenwork.cn/desktop/scheduled-tasks)「求职记｜邮箱进展」。工作目录用项目绝对路径，每 4 小时执行一次，要求每次先读取任务说明，并使用实际路径。
+2. 将结果指定到[已连接的微信 IM 私聊](https://docs.qwenwork.cn/desktop/im-channels)，不重复建任务。立即执行一次，核对任务记录和网页数据。仅当 `should_send` 为真时发送摘要，并在目标会话确认送达。无摘要时如实标记未验证，读信失败时暂停后续调度。
 
-<details>
-<summary>自动部署说明（千问办公执行时需完整阅读）</summary>
-
-**所需环境：** Windows、Node.js 22.13+、已安装的 `qqexmail` 技能、腾讯企业邮箱账号与客户端授权码，以及千问办公中已连接的微信 IM 私聊会话。
-
-**执行步骤：**
-
-1. 如果当前工作区已有 JobNote 仓库，就使用它并保留本地改动；否则将项目克隆到当前工作区的 jobnote 目录。记住实际绝对路径，后续命令和定时任务都使用该路径。不要覆盖现有 .env 或 data/。
-2. 检查 Node.js 是否至少为 22.13、qqexmail 技能是否已安装，以及千问办公微信 IM 频道是否已连接。进入项目目录运行 npm ci、npm run build。若 .env 不存在，从 .env.example 创建；只使用我已配置的邮箱账号、客户端授权码和技能路径。运行 node --env-file=.env dist/cli.js doctor，确认三项邮箱配置均为 true。缺少凭据时请指出缺哪项并等待我在本机配置，不要猜测或输出密钥。
-3. 启动或复用本机 JobNote 网页服务，确认 http://127.0.0.1:3210/ 可以打开岗位进展与待办表。若端口被其他程序占用，不要结束那个程序；报告冲突。
-4. 完整阅读 docs/QWENWORK_TASK.md。创建或更新唯一一项名为“求职记｜邮箱进展”的千问办公本地定时任务：以本机时区每隔 4 小时运行，工作目录为项目绝对路径。任务提示词应要求每次先读取该文档，再严格执行其中的邮件批次整理、AI 核对队列和 finish 摘要流程；将文档中的示例路径替换为实际路径。把任务结果的接收位置明确设为我已连接的微信私聊会话，不要只留在桌面对话里，也不要使用 Server酱。若已有同名任务，请更新它，不要新建第二项。
-5. 用该定时任务的“立即运行”执行一次完整联调，检查任务记录、网页数据和微信 IM 会话。若读信失败、邮件需要人工决定是否跳过、或微信接收位置不明确，请停止依赖该问题的步骤并告诉我具体原因；不要自行跳过邮件、重置数据库或宣称送达成功。只有在这次运行正常后才保持周期任务启用。
-6. 最后简要报告项目路径、网页地址、任务名称与下次运行时间、首次整理结果，以及微信消息是否实际可核实。不要在回复或日志中展示授权码、完整邮件正文，也不要把 .env 或 data/ 提交到 GitHub。
-</details>
-
-千问办公支持[在对话中创建定时任务](https://docs.qwenwork.cn/desktop/scheduled-tasks)，并可将结果[发送到指定 IM 会话](https://docs.qwenwork.cn/desktop/im-channels)。电脑需要保持唤醒，任务才能按时执行。
-
-## 手动接入自己的邮箱
-
-先按[演示步骤](#先看演示)克隆仓库并运行 `npm ci`，再安装并配置 `qqexmail` 技能。在项目目录用 PowerShell 执行以下命令。
-
-```powershell
-npm run build
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-```
-
-在 `.env` 中填写技能目录、腾讯企业邮箱账号和客户端授权码。然后运行：
-
-```powershell
-node --env-file=.env dist/cli.js doctor
-node --env-file=.env dist/cli.js serve
-```
-
-打开 <http://127.0.0.1:3210>。接着按照[千问办公定时任务说明](docs/QWENWORK_TASK.md)，建立一项每 4 小时运行的任务，并将任务结果指定发送到已连接的微信 IM 会话。邮件读取为只读模式，网页和记录保存在本机；摘要由千问办公转发到微信。
-
-已有秋招表格可在网页点击 **导入已有进度**，粘贴带制表符的表格文本，或选择 TXT / TSV 文件，再点击 **交给 AI 核对**。按[任务说明](docs/QWENWORK_TASK.md)更新千问办公定时任务后，模型会读取原文和已有岗位、邮件证据，自动决定更新、去重或等待更多证据。原始备注会保留在岗位时间线中；导入只更新本机记录，不改动邮箱邮件。也可运行 `node --env-file=.env dist/cli.js ai-import <文件路径>` 将文件加入队列。
+[命令行导入](docs/QWENWORK_TASK.md#ai-核对队列)也可用 `node --env-file=.env dist/cli.js ai-import <文件路径>` 将表格加入同一队列。
 
 每次提交邮件和启动网页时，项目会自动核对已有待确认记录。也可运行 `node --env-file=.env dist/cli.js reconcile --dry-run` 预览可自动处理的数量，再运行 `node --env-file=.env dist/cli.js reconcile` 立即处理。
 
