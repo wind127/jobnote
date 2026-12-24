@@ -2,7 +2,9 @@
 
 **Three recruiting emails just landed. Should you answer the offer or take the written test first?**
 
-[简体中文](README.zh-CN.md) · **[Set up JobNote](#set-up-jobnote)** · [Job tracker](docs/images/demo-pipeline.png) · [To-do list](docs/images/module-todos-demo.png) · [Connect Tencent Exmail](#connect-your-mailbox-manually)
+**English** · [简体中文](README.zh-CN.md) · **[Set up JobNote](#set-up-jobnote)** · [Job tracker](docs/images/demo-pipeline.png) · [To-do list](docs/images/module-todos-demo.png) · [Connect Tencent Exmail](#connect-your-mailbox-manually)
+
+![privacy](https://img.shields.io/badge/privacy-local--first-007f72?style=flat-square) ![stack](https://img.shields.io/badge/stack-TypeScript-3265bc?style=flat-square) [![release](https://img.shields.io/badge/release-v0.1.4-2b7a4b?style=flat-square)](https://github.com/wind127/jobnote/releases/tag/v0.1.4) [![license](https://img.shields.io/badge/license-MIT-536579?style=flat-square)](LICENSE) [![Tests](https://github.com/wind127/jobnote/actions/workflows/test.yml/badge.svg)](https://github.com/wind127/jobnote/actions/workflows/test.yml)
 
 When you're applying to a dozen companies, a single rescheduling email is easy to miss. JobNote puts roles, application stages and deadlines in one table. Unsure of a time? Click **查看进展** (View progress) to check the original notice.
 

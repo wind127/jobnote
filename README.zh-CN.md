@@ -2,7 +2,9 @@
 
 **三封招聘邮件摆在眼前。先回 Offer，还是先做笔试？**
 
-[English](README.md) · **[一键部署](#一键部署)** · [看岗位表](docs/images/demo-pipeline.png) · [看待办](docs/images/module-todos-demo.png) · [接入腾讯企业邮箱](#手动接入自己的邮箱)
+[English](README.md) · **简体中文** · **[一键部署](#一键部署)** · [看岗位表](docs/images/demo-pipeline.png) · [看待办](docs/images/module-todos-demo.png) · [接入腾讯企业邮箱](#手动接入自己的邮箱)
+
+![privacy](https://img.shields.io/badge/privacy-local--first-007f72?style=flat-square) ![stack](https://img.shields.io/badge/stack-TypeScript-3265bc?style=flat-square) [![release](https://img.shields.io/badge/release-v0.1.4-2b7a4b?style=flat-square)](https://github.com/wind127/jobnote/releases/tag/v0.1.4) [![license](https://img.shields.io/badge/license-MIT-536579?style=flat-square)](LICENSE) [![Tests](https://github.com/wind127/jobnote/actions/workflows/test.yml/badge.svg)](https://github.com/wind127/jobnote/actions/workflows/test.yml)
 
 同时投了十几家公司，最怕漏看一封改期邮件。求职记把岗位、阶段和截止时间排到一张表里。时间记不准，点「查看进展」就能核对原通知。
 
