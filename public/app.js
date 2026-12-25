@@ -60,7 +60,10 @@ function inlineChoice(value,options,label,className,onChange){
   trigger.onclick=open;trigger.onkeydown=event=>{if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();open();}};
   return trigger;
 }
-document.addEventListener('pointerdown',event=>{if(choiceMenu&&!choiceMenu.contains(event.target)&&!choiceTrigger?.contains(event.target))closeChoiceMenu();});
+document.addEventListener('pointerdown',event=>{
+  if(choiceMenu&&!choiceMenu.contains(event.target)&&!choiceTrigger?.contains(event.target))closeChoiceMenu();
+  for(const openMenu of document.querySelectorAll('details.row-menu[open]')){if(!openMenu.contains(event.target))openMenu.open=false;}
+});
 window.addEventListener('resize',()=>closeChoiceMenu());
 document.addEventListener('scroll',event=>{if(choiceMenu&&!choiceMenu.contains(event.target))closeChoiceMenu();},true);
 
@@ -108,7 +111,9 @@ function renderTodos(){
   for(const tab of document.querySelectorAll('[data-todo-view]'))tab.setAttribute('aria-pressed',String(tab.dataset.todoView===todoView));
   $('nav-todo-count').textContent=open.length;$('pending-count').textContent=groups.pending.length;
   $('nav-todo-count').title=`${groups.pending.length} 项待处理，${groups.overdue.length} 项已逾期`;
-  $('urgent-count').textContent=groups.pending.filter(todo=>['critical','soon'].includes(todoTier(todo).className)).length;
+  const urgentCount=groups.pending.filter(todo=>['critical','soon'].includes(todoTier(todo).className)).length;
+  $('urgent-count').textContent=urgentCount;
+  $('urgent-count').dataset.urgent=urgentCount>0?'true':'false';
   const query=$('todo-search').value.trim().toLocaleLowerCase();
   const items=groups[todoView].filter(todo=>{const app=state.applications.find(item=>item.id===todo.application_id);return !query||`${todo.title} ${app?.company||''} ${app?.position||''}`.toLocaleLowerCase().includes(query);});
   $('todo-result-summary').textContent=`显示 ${items.length} 项`;
@@ -117,7 +122,7 @@ function renderTodos(){
 }
 function renderFailures(){const panel=$('failure-panel'),list=$('failure-list');panel.hidden=!state.failures.length;list.replaceChildren();$('failure-panel-count').textContent=state.failures.length;for(const failure of state.failures){const row=el('div','mini-row');appendText(row,'strong','',failure.subject||`邮件 UID ${failure.uid}`);appendText(row,'p','',failure.error);appendText(row,'span','failure-state',failure.status==='skipped'?'已跳过，留待重试':failure.status==='retry_requested'?'等待下次任务重试':'等待处理');const controls=el('div','mini-actions');if(failure.status!=='retry_requested'){const retry=el('button','text-action','下轮重试');retry.onclick=()=>action(`/api/failures/${encodeURIComponent(failure.source_key)}/retry`,{},'已安排下轮重试');controls.append(retry);}if(failure.status!=='skipped'){const skip=el('button','quiet-action','跳过并继续');skip.onclick=()=>openSkip(failure);controls.append(skip);}row.append(controls);list.append(row);}}
 const PROGRESS=['applied','screening','assessment','written_test','ai_interview','interview_1','interview_2','interview_3','offer'];
-const STAGE_ICONS={applied:'↗',screening:'▤',assessment:'✓',written_test:'✎',ai_interview:'AI',interview_1:'1',interview_2:'2',interview_3:'3',offer:'★',rejected:'–',interview:'?',other:'?'};
+const STAGE_ICONS={applied:'',screening:'',assessment:'',written_test:'',ai_interview:'AI',interview_1:'1',interview_2:'2',interview_3:'3',offer:'✓',rejected:'',interview:'?',other:'?'};
 const STAGE_DEFAULT_STATUS={applied:'received',screening:'invited',assessment:'invited',written_test:'invited',ai_interview:'invited',interview_1:'invited',interview_2:'invited',interview_3:'invited',offer:'received',rejected:'failed'};
 const STAGE_STATUSES={applied:['received','unknown','cancelled'],screening:['invited','passed','failed','cancelled','unknown'],offer:['received','completed','cancelled','unknown'],rejected:['failed','cancelled','completed'],default:['invited','scheduling','scheduled','completed','passed','failed','cancelled','unknown']};
 function stageStatusChoices(phase,current){const choices=STAGE_STATUSES[phase]||STAGE_STATUSES.default;return choices.includes(current)?choices:[current,...choices];}
@@ -135,13 +140,17 @@ async function saveInlineProgress(entry,fields,control){
 }
 function stageProgress(entry,isReview=false){
   const phase=entry.stage,wrap=el('div','stage-progress');
-  const badge=el('span','stage-select-wrap');appendText(badge,'span','stage-icon',STAGE_ICONS[phase]||'?');
+  const badge=el('span','stage-select-wrap');
+  const iconText=Object.prototype.hasOwnProperty.call(STAGE_ICONS,phase)?STAGE_ICONS[phase]:'?';
+  const icon=appendText(badge,'span',`stage-icon stage-icon-${phase}`,iconText);
+  icon.setAttribute('aria-hidden','true');
   if(!isReview&&entry.id){
     const options=Object.entries(STAGE).map(([value,label])=>({value,label,stage:true}));
     if(!STAGE[phase])options.unshift({value:phase,label:stageLabel(phase),stage:true});
     const select=inlineChoice(phase,options,`${entry.company} · ${entry.position}：修改当前阶段`,'stage-inline-select',(stage,control)=>saveInlineProgress(entry,{stage,status:STAGE_DEFAULT_STATUS[stage]},control));
     badge.onclick=event=>{if(!select.contains(event.target))select.click();};
-    badge.append(select,el('span','stage-chevron','⌄'));
+    const chevron=el('span','stage-chevron');chevron.setAttribute('aria-hidden','true');
+    badge.append(select,chevron);
   }else appendText(badge,'span','stage-static-name',stageLabel(phase));
   badge.classList.add(`phase-${phase}`);wrap.append(badge);
   const position=phase==='rejected'?-1:phase==='interview'?5:Math.max(0,PROGRESS.indexOf(phase));
@@ -162,7 +171,8 @@ function statusChip(entry,isReview){
     const options=stageStatusChoices(entry.stage,entry.status).map(value=>({value,label:inlineStatusLabel(entry.stage,value)}));
     const select=inlineChoice(entry.status,options,`${entry.company} · ${entry.position}：修改${stageLabel(entry.stage)}状态`,'status-inline-select',(status,control)=>saveInlineProgress(entry,{status},control));
     wrap.onclick=event=>{if(!select.contains(event.target))select.click();};
-    wrap.append(select,el('span','status-chevron','⌄'));return wrap;
+    const chevron=el('span','status-chevron');chevron.setAttribute('aria-hidden','true');
+    wrap.append(select,chevron);return wrap;
   }
   const waiting=isReview&&entry.state==='waiting';
   const text=isReview?(waiting?'等待更多证据':'待 AI 核对'):statusLabel(entry.stage,entry.status);
@@ -170,10 +180,16 @@ function statusChip(entry,isReview){
   return chip;
 }
 function reviewEvidence(review){
-  const container=$('detail-content');container.replaceChildren();appendText(container,'p','eyebrow','邮件依据');appendText(container,'h2','',review.company||'公司待确定');
-  appendText(container,'p','detail-company',review.position||'岗位待确定');
-  if(review.reason)appendText(container,'p','review-evidence',review.reason);
-  for(const notice of review.notices||[]){const article=el('article','timeline-item');appendText(article,'span','timeline-date',shortDate(notice.occurred_at));appendText(article,'p','timeline-evidence',notice.evidence);container.append(article);}
+  const container=$('detail-content');container.replaceChildren();
+  const header=el('div','detail-header');
+  appendText(header,'p','eyebrow','邮件依据');
+  appendText(header,'h2','',review.company||'公司待确定');
+  appendText(header,'p','detail-company',review.position||'岗位待确定');
+  container.append(header);
+  const body=el('div','detail-timeline');
+  if(review.reason)appendText(body,'p','review-evidence',review.reason);
+  for(const notice of review.notices||[]){const article=el('article','timeline-item');appendText(article,'span','timeline-date',shortDate(notice.occurred_at));appendText(article,'p','timeline-evidence',notice.evidence);body.append(article);}
+  container.append(body);
   $('detail-dialog').showModal();
 }
 function rowActions(entry,isReview,clusterToggle){
@@ -280,7 +296,42 @@ function render(){
   $('update-time').textContent=state.scan_incomplete?'首轮未完成':last?`最近更新 ${shortDate(last)}`:'等待首次读取';
   renderTodos();renderFailures();renderApplications();renderReviews();
 }
-function openDetail(app){const container=$('detail-content');container.replaceChildren();appendText(container,'p','eyebrow','岗位时间线');appendText(container,'h2','',app.position);appendText(container,'p','detail-company',app.company);const events=state.events.filter(item=>item.application_id===app.id),manual=(state.manual_updates||[]).filter(item=>item.application_id===app.id);if(!events.length&&!manual.length)container.append(emptyBox('尚无时间线','新邮件整理后会显示在这里。'));for(const update of manual){const item=el('article','timeline-item');appendText(item,'span','timeline-date',shortDate(update.created_at));appendText(item,'h3','',`${stageLabel(update.stage)} · ${statusLabel(update.stage,update.status)}`);appendText(item,'p','timeline-evidence',update.note||'用户提供的进度信息');appendText(item,'small','',String(update.fingerprint||'').startsWith('web-edit:')?'来源：网页编辑':'来源：手动导入');container.append(item);}for(const event of events){const item=el('article','timeline-item');appendText(item,'span','timeline-date',shortDate(event.occurred_at));const round=event.round&&!/^interview_[123]$/.test(event.stage)?` · ${event.round}`:'';appendText(item,'h3','',`${stageLabel(event.stage)} · ${statusLabel(event.stage,event.status)}${round}`);appendText(item,'p','timeline-evidence',event.evidence);appendText(item,'small','',`来自：${event.subject||'无主题'} · ${event.sender||'未知发件人'}`);container.append(item);}$('detail-dialog').showModal();}
+function openDetail(app){
+  const container=$('detail-content');container.replaceChildren();
+  const header=el('div','detail-header');
+  appendText(header,'p','eyebrow','岗位时间线');
+  appendText(header,'h2','',app.position);
+  const meta=el('div','detail-meta-row');
+  appendText(meta,'p','detail-company',app.company);
+  const stageMeta=el('span',`detail-stage-pill stage-row-${app.stage}`);
+  appendText(stageMeta,'span','detail-stage-dot','');
+  appendText(stageMeta,'span','',`${stageLabel(app.stage)} · ${statusLabel(app.stage,app.status)}`);
+  meta.append(stageMeta);
+  header.append(meta);
+  container.append(header);
+  const body=el('div','detail-timeline');
+  const events=state.events.filter(item=>item.application_id===app.id),manual=(state.manual_updates||[]).filter(item=>item.application_id===app.id);
+  if(!events.length&&!manual.length)body.append(emptyBox('尚无时间线','新邮件整理后会显示在这里。'));
+  for(const update of manual){
+    const item=el('article','timeline-item');
+    appendText(item,'span','timeline-date',shortDate(update.created_at));
+    appendText(item,'h3','',`${stageLabel(update.stage)} · ${statusLabel(update.stage,update.status)}`);
+    appendText(item,'p','timeline-evidence',update.note||'用户提供的进度信息');
+    appendText(item,'small','',String(update.fingerprint||'').startsWith('web-edit:')?'来源：网页编辑':'来源：手动导入');
+    body.append(item);
+  }
+  for(const event of events){
+    const item=el('article','timeline-item');
+    appendText(item,'span','timeline-date',shortDate(event.occurred_at));
+    const round=event.round&&!/^interview_[123]$/.test(event.stage)?` · ${event.round}`:'';
+    appendText(item,'h3','',`${stageLabel(event.stage)} · ${statusLabel(event.stage,event.status)}${round}`);
+    appendText(item,'p','timeline-evidence',event.evidence);
+    appendText(item,'small','',`来自：${event.subject||'无主题'} · ${event.sender||'未知发件人'}`);
+    body.append(item);
+  }
+  container.append(body);
+  $('detail-dialog').showModal();
+}
 function fillStageOptions(id,selected){const select=$(id);select.replaceChildren();if(!STAGE[selected])select.add(new Option('请选择具体阶段',''));for(const [value,label] of Object.entries(STAGE))select.add(new Option(label,value));select.value=STAGE[selected]?selected:'';}
 function fillStatusOptions(id,stage,selected){const select=$(id);select.replaceChildren();for(const value of Object.keys(STATUS))select.add(new Option(statusLabel(stage,value,true),value));select.value=selected;}
 function openEdit(app){$('edit-id').value=app.id;$('edit-version').value=app.version;$('edit-company').value=app.company;$('edit-position').value=app.position;fillStageOptions('edit-stage',app.stage);fillStatusOptions('edit-status',app.stage,app.status);$('edit-dialog').showModal();}
@@ -290,7 +341,7 @@ async function queueImport(){
   try{const result=await api('/api/manual-progress/queue',{text});$('import-summary').textContent=`已交给 AI 核对 ${result.queued} 条；${result.already_queued} 条已在队列，${result.already_imported} 条此前已导入。定时任务处理后，网页会自动显示结果。`;showToast(`已加入 AI 核对队列：${result.queued} 条`);await refresh();}
   catch(error){showToast(error.message);}
 }
-function bind(){ $('header-date').textContent=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'long',day:'numeric',weekday:'long'}).format(new Date());for(const button of document.querySelectorAll('[data-close]'))button.addEventListener('click',()=>$(button.dataset.close).close());$('edit-form').addEventListener('submit',async event=>{event.preventDefault();if(await action(`/api/applications/${encodeURIComponent($('edit-id').value)}/edit`,{company:$('edit-company').value,position:$('edit-position').value,stage:$('edit-stage').value,status:$('edit-status').value,expected_version:Number($('edit-version').value)},'岗位信息已更新'))$('edit-dialog').close();});$('skip-form').addEventListener('submit',async event=>{event.preventDefault();if(await action(`/api/failures/${encodeURIComponent($('skip-key').value)}/skip`,{reason:$('skip-reason').value},'已记录跳过决定'))$('skip-dialog').close();});}
+function bind(){ $('header-date').textContent=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'long',day:'numeric',weekday:'long'}).format(new Date());for(const button of document.querySelectorAll('[data-close]'))button.addEventListener('click',()=>$(button.dataset.close).close());for(const dialog of document.querySelectorAll('dialog.dialog'))dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close();});$('edit-form').addEventListener('submit',async event=>{event.preventDefault();if(await action(`/api/applications/${encodeURIComponent($('edit-id').value)}/edit`,{company:$('edit-company').value,position:$('edit-position').value,stage:$('edit-stage').value,status:$('edit-status').value,expected_version:Number($('edit-version').value)},'岗位信息已更新'))$('edit-dialog').close();});$('skip-form').addEventListener('submit',async event=>{event.preventDefault();if(await action(`/api/failures/${encodeURIComponent($('skip-key').value)}/skip`,{reason:$('skip-reason').value},'已记录跳过决定'))$('skip-dialog').close();});}
 bind();
 $('open-import').addEventListener('click',()=>$('import-dialog').showModal());
 const NAVIGATION={

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f5f7fa">
+  <meta name="theme-color" content="#f6f7f9">
   <title>求职记 · 岗位进展</title>
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/redesign.css">
@@ -13,7 +13,7 @@
   <a class="skip-link" href="#main-content">跳到主要内容</a>
   <div class="app-shell">
     <aside class="sidebar" aria-label="主导航">
-      <div class="brand"><span class="brand-mark" aria-hidden="true"><span>✓</span></span><div><strong>求职记</strong><small>JOBNOTE</small></div></div>
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3.5"/><path d="m8.2 12.2 2.6 2.6 5.2-5.4"/></svg></span><div><strong>求职记</strong><small>JOBNOTE</small></div></div>
       <nav class="side-nav" aria-label="模块导航">
         <a class="active" href="#applications" data-nav="applications" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>岗位进展</a>
         <a href="#review" id="nav-review-link" data-nav="review"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4v5c0 5-8 9-8 9S4 17 4 12V7l8-4Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>AI 核对 <b id="nav-review-count">0</b></a>
@@ -67,10 +67,10 @@
     </div>
   </div>
 
-  <dialog id="detail-dialog" class="dialog detail-dialog"><div class="dialog-inner"><button class="dialog-close" type="button" data-close="detail-dialog" aria-label="关闭">×</button><div id="detail-content"></div></div></dialog>
-  <dialog id="edit-dialog" class="dialog"><form id="edit-form" class="dialog-inner"><button class="dialog-close" type="button" data-close="edit-dialog" aria-label="关闭">×</button><p class="eyebrow">人工修正</p><h2>修改岗位信息</h2><input type="hidden" id="edit-id"><input type="hidden" id="edit-version"><label>公司<input id="edit-company" required maxlength="150"></label><label>岗位<input id="edit-position" required maxlength="150"></label><label>当前阶段<select id="edit-stage" required></select></label><label>状态<select id="edit-status" required></select></label><button class="primary-button" type="submit">保存修改</button></form></dialog>
-  <dialog id="skip-dialog" class="dialog"><form id="skip-form" class="dialog-inner"><button class="dialog-close" type="button" data-close="skip-dialog" aria-label="关闭">×</button><p class="eyebrow">邮件处理问题</p><h2>跳过这封邮件</h2><p class="form-help">它会留在问题列表，后续可以重新读取。跳过后，本轮才能继续处理其他邮件。</p><input type="hidden" id="skip-key"><label>原因<textarea id="skip-reason" required maxlength="500" placeholder="例如：邮件只有无法打开的附件"></textarea></label><button class="primary-button" type="submit">确认跳过</button></form></dialog>
-  <dialog id="import-dialog" class="dialog import-dialog"><div class="dialog-inner"><button class="dialog-close" type="button" data-close="import-dialog" aria-label="关闭">×</button><p class="eyebrow">补充已有记录</p><h2>导入秋招进度</h2><p class="form-help">粘贴表格内容，或选择 TXT / TSV 文件。项目会保存原文，交给定时任务中的大模型核对公司、岗位与阶段；证据不足的记录会等待新信息。</p><label>进度文本<textarea id="import-text" placeholder="企业　部门　进度1　进度2…" maxlength="200000"></textarea></label><label class="import-file">选择 TXT / TSV 文件<input id="import-file" type="file" accept=".txt,.tsv,text/plain,text/tab-separated-values"></label><div class="dialog-buttons"><button type="button" class="primary-button" id="queue-import">交给 AI 核对</button></div><div id="import-summary" class="form-help" role="status"></div></div></dialog>
+  <dialog id="detail-dialog" class="dialog detail-dialog"><div class="dialog-inner"><button class="dialog-close" type="button" data-close="detail-dialog" aria-label="关闭"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 5.5 14.5 14.5M14.5 5.5 5.5 14.5"/></svg></button><div id="detail-content"></div></div></dialog>
+  <dialog id="edit-dialog" class="dialog"><form id="edit-form" class="dialog-inner"><button class="dialog-close" type="button" data-close="edit-dialog" aria-label="关闭"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 5.5 14.5 14.5M14.5 5.5 5.5 14.5"/></svg></button><p class="eyebrow">人工修正</p><h2>修改岗位信息</h2><input type="hidden" id="edit-id"><input type="hidden" id="edit-version"><label>公司<input id="edit-company" required maxlength="150"></label><label>岗位<input id="edit-position" required maxlength="150"></label><label>当前阶段<select id="edit-stage" required></select></label><label>状态<select id="edit-status" required></select></label><div class="dialog-buttons"><button class="primary-button" type="submit">保存修改</button></div></form></dialog>
+  <dialog id="skip-dialog" class="dialog"><form id="skip-form" class="dialog-inner"><button class="dialog-close" type="button" data-close="skip-dialog" aria-label="关闭"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 5.5 14.5 14.5M14.5 5.5 5.5 14.5"/></svg></button><p class="eyebrow">邮件处理问题</p><h2>跳过这封邮件</h2><p class="form-help">它会留在问题列表，后续可以重新读取。跳过后，本轮才能继续处理其他邮件。</p><input type="hidden" id="skip-key"><label>原因<textarea id="skip-reason" required maxlength="500" placeholder="例如：邮件只有无法打开的附件"></textarea></label><div class="dialog-buttons"><button class="primary-button" type="submit">确认跳过</button></div></form></dialog>
+  <dialog id="import-dialog" class="dialog import-dialog"><div class="dialog-inner"><button class="dialog-close" type="button" data-close="import-dialog" aria-label="关闭"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 5.5 14.5 14.5M14.5 5.5 5.5 14.5"/></svg></button><p class="eyebrow">补充已有记录</p><h2>导入秋招进度</h2><p class="form-help">粘贴表格内容，或选择 TXT / TSV 文件。项目会保存原文，交给定时任务中的大模型核对公司、岗位与阶段；证据不足的记录会等待新信息。</p><label>进度文本<textarea id="import-text" placeholder="企业　部门　进度1　进度2…" maxlength="200000"></textarea></label><label class="import-file">选择 TXT / TSV 文件<input id="import-file" type="file" accept=".txt,.tsv,text/plain,text/tab-separated-values"></label><div class="dialog-buttons"><button type="button" class="primary-button" id="queue-import">交给 AI 核对</button></div><div id="import-summary" class="form-help" role="status"></div></div></dialog>
   <div id="toast" role="status" aria-live="polite"></div>
 </body>
 </html>
