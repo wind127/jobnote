@@ -1333,6 +1333,12 @@ textarea:focus-visible {
   gap: 5px;
 }
 
+.deadline-zone {
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.25;
+}
+
 .deadline-content strong {
   display: block;
   color: var(--text-secondary);

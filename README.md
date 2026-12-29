@@ -31,6 +31,14 @@ npm run demo
 
 Open the [demo](http://127.0.0.1:3211) and select **待办事项** (To-dos). On first run, look for three tasks. **回复 Offer** (reply to the offer) is due first, in six hours. Stop with `Ctrl+C`. The demo builds the app and keeps its samples in `data/demo-v2/`, separate from your own tracker.
 
+**Read the deadlines in Beijing time (UTC+8).** The dashboard uses Asia/Shanghai even if your computer is in another time zone. **仅日期** means the notice supplies a date without a clock time. Check the original notice before relying on a cutoff.
+
+| To-do tab | Meaning |
+| --- | --- |
+| 待处理 | Pending, including tasks without a known deadline |
+| 已逾期 | Overdue and still open |
+| 已完成 | Marked as done. Undo to return the task to the appropriate open tab |
+
 <details>
 <summary>Set up an inbox and verify the first import</summary>
 

@@ -34,7 +34,7 @@ export function makeDigest(store: Store, at = new Date()): {title:string;body:st
   if(todos.length){
     lines.push(`待办 ${todos.length} 项`);
     for(const todo of todos.slice(0,10)){
-      const when=todo.due_at?localTime(String(todo.due_at)):todo.due_date?`${todo.due_date}（日期）`:String(todo.time_text??'时间待核对');
+      const when=todo.due_at?`${localTime(String(todo.due_at))} 北京时间 (UTC+8)`:todo.due_date?`${todo.due_date}（仅日期，北京时间 UTC+8）`:String(todo.time_text??'时间待核对');
       const prefix=rank(todo)===0?'逾期':rank(todo)===1?'48 小时内':'待办';
       lines.push(`- [${prefix}] ${todo.company??'公司待核对'} · ${todo.position??'岗位待核对'}：${todo.title}（${when}）`);
     }

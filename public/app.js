@@ -161,6 +161,7 @@ function stageProgress(entry,isReview=false){
 function deadlineContent(todo,showUrgency=true){
   const wrap=el('div','deadline-content');
   appendText(wrap,'strong','',todo?.due_at?shortDate(todo.due_at):todo?.due_date?`${todo.due_date}（仅日期）`:todo?.time_text||'—');
+  if(todo?.due_at||todo?.due_date)appendText(wrap,'small','deadline-zone','北京时间 (UTC+8)');
   if(showUrgency&&(todo?.due_at||todo?.due_date)){const tier=todoTier(todo);appendText(wrap,'span',`deadline-tier ${tier.className}`,tier.name);}
   wrap.title=todo?.due_at?new Date(todo.due_at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}):todo?.due_date||todo?.time_text||'';
   return wrap;
