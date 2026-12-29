@@ -1,40 +1,42 @@
 # 求职记 · JobNote
 
-[English](README.md) · **简体中文** · [一键部署](#一键部署) · [岗位表](docs/images/demo-pipeline.png) · [待办](docs/images/module-todos-demo.png)
+[English](README.md) · **简体中文** · [快速开始](#快速开始) · [截止时间线](docs/images/deadlines.svg) · [只导入求职表](#用自己的求职表)
 
-**明天交笔试，但今晚就得回复 Offer。**
+**笔试还剩 36 小时，Offer 却要在 6 小时内回复。**
 
 同时投了十几家公司，改期邮件很容易漏看。求职记把腾讯企业邮箱里的招聘通知和已有求职表整理成本机岗位表，按截止时间排出待办，点「查看进展」就能核对原通知。
 
-[![三封虚构邮件生成的时间线。青屿智能的 Offer 还剩 6 小时，澄光科技的笔试还剩 36 小时，木序网络的一面在 68 小时后。](docs/images/deadlines.svg)](docs/images/demo-pipeline.png)
+![三封虚构邮件生成的岗位表。Offer 还剩 6 小时，笔试还剩 36 小时，一面在 68 小时后。](docs/images/demo-pipeline.png)
 
-## 一键部署
+<a id="一键部署"></a>
 
-**在 Windows 上复制给能操作终端的千问办公。** 授权读信后，助手会收到邮件正文。也可[只导入求职表](#用自己的求职表)，跳过邮箱。
+## 快速开始
+
+**先用三条虚构待办试跑。** 在 Windows 上复制给千问办公或其他能使用终端的助手。演示无需邮箱或 API 密钥。
 
 ```text
-请在本机部署 https://github.com/wind127/jobnote，读信前征得我同意，验证首次导入后给我岗位表地址。
+请在本机运行 https://github.com/wind127/jobnote 的演示，不读取我的求职表或邮箱，核对三条示例待办后返回演示地址和最早到期的事项。
 ```
 
-**只需 Git 和 Node.js 22.13+** 就能打开岗位表。首次在 PowerShell 执行以下命令，已有安装请保留 `.env` 和 `data/`，在原目录只执行最后一行。
+**想直接整理自己的记录？** 可以[只导入求职表](#用自己的求职表)，也可以[接入腾讯企业邮箱](#手动接入自己的邮箱)。仅在同意助手读取邮件正文时授权读信。
+
+准备 **Git 和 Node.js 22.13+**，首次在 PowerShell 执行以下命令。已有安装请保留 `.env` 和 `data/`，在原目录只执行最后一行。
 
 ```powershell
 git clone https://github.com/wind127/jobnote.git
 cd jobnote
 npm ci
-npm run build
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-npm start
+npm run demo
 ```
 
-打开[岗位表](http://127.0.0.1:3210)，首次导入前允许为空。想看上图的三条虚构待办，按 `Ctrl+C` 停止服务，再运行 `npm run demo`，打开[独立演示](http://127.0.0.1:3211)。
+打开[独立演示](http://127.0.0.1:3211)，点击「待办事项」。首次运行应有三条待办，最早到期的是 **回复 Offer**，还剩 6 小时。按 `Ctrl+C` 停止。演示命令会自动构建应用，样例保存在 `data/demo-v2/`，与个人岗位表分开。
 
 <details>
 <summary>接入企业邮箱并核实首次整理结果</summary>
 
 ### 正式部署
 
-1. 安装或复用上方的本机服务，保留已有 `.env` 和 `data/`。启动岗位表无需密钥，可先完成构建。若用户只用自己的求职表，直接走[表格导入](#用自己的求职表)，无需邮箱或微信。
+1. 保留已有 `.env` 和 `data/`。只用自己的求职表时直接走[表格导入](#用自己的求职表)，无需邮箱或微信。
 2. [接入邮箱](#手动接入自己的邮箱)。用 `doctor` 检查收信依赖和配置，仅提示用户在本机补缺失项。授权码不要发到聊天、日志或仓库。配置后重新检查，继续部署。
 3. 获得读信授权后，按[整理流程](docs/QWENWORK_TASK.md)手动执行一轮 `begin → batch / submit → ai-batch / ai-submit → finish`，首次覆盖近 30 天。**先只在本机核实**轮次完成、网页可查岗位和待办。没有新邮件时如实报告。读信失败或需决定是否跳过时保留现场，不能只凭 `doctor` 通过就算接通。
 4. 给出项目目录、网址、数据位置和重启命令。只在用户选用并授权时配置[定时整理和微信私聊](#接入真实邮箱与微信提醒)，分别说明哪些功能已验证。
@@ -43,22 +45,40 @@ npm start
 
 ## 手动接入自己的邮箱
 
-先按 `Ctrl+C` 停止岗位表，再按下面的配置重启。
+按 `Ctrl+C` 停止当前服务。若跳过演示，先将上方安装命令执行到 `npm ci`，再运行 `npm run build`。在项目目录执行下面的命令，仅当 `.env` 不存在时才创建。
 
-`npm ci` 已安装收信依赖。只在本机 `.env` 填写 `EXMAIL_ACCOUNT`（企业邮箱地址）和 `EXMAIL_AUTH_CODE`（客户端授权码）。运行下列命令，确认 `mail_dependencies_ready`、`mail_account_configured` 和 `mail_auth_configured` 均为 `true`。默认安装时 `skill_dir_configured: false` 正常，已有用户可保留[可选的技能目录](docs/QQEXMAIL_REFERENCE.md)。网页服务本身不会读信，需另开终端执行上方整理流程。
+```powershell
+if (-not (Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Destination .env }
+```
+
+`npm ci` 已安装收信依赖。只在本机 `.env` 填写 `EXMAIL_ACCOUNT`（企业邮箱地址）和 `EXMAIL_AUTH_CODE`（客户端授权码）。运行下列命令，确认 `mail_dependencies_ready`、`mail_account_configured` 和 `mail_auth_configured` 均为 `true`。默认安装时 `skill_dir_configured: false` 正常，已有用户可保留[可选的技能目录](docs/QQEXMAIL_REFERENCE.md)。
 
 ```powershell
 node --env-file=.env dist/cli.js doctor
 node --env-file=.env dist/cli.js serve
 ```
 
-打开 [岗位表](http://127.0.0.1:3210)。默认数据目录是 `data/`，可用 `JOBNOTE_DATA_DIR` 和 `JOBNOTE_PORT` 指定持久目录与端口。按 Ctrl+C 停止。以后在同一目录运行最后一行即可。
+打开[岗位表](http://127.0.0.1:3210)。网页服务本身不会读信。获得授权后另开终端，按[整理流程](docs/QWENWORK_TASK.md)手动完成首次导入，先在岗位表核对岗位和待办，再考虑启用提醒。
 
-### 用自己的求职表
+默认数据目录是 `data/`，可用 `JOBNOTE_DATA_DIR` 和 `JOBNOTE_PORT` 指定持久目录与端口。按 Ctrl+C 停止。以后在同一目录运行最后一行即可。
 
-只需完成克隆、安装和构建，运行 `node --env-file=.env dist/cli.js serve`。在网页点「导入已有进度」，粘贴制表符分隔的记录，或上传 TXT / TSV，点击「交给 AI 核对」。请助手在项目目录按[核对队列](docs/QWENWORK_TASK.md#ai-核对队列)执行 `ai-batch` 和 `ai-submit`，逐批处理后刷新，核对岗位、原始备注或待补证据。仅导入表格时跳过邮件轮次和微信推送。
+## 用自己的求职表
 
-![岗位进展示例。虚构邮件中 Offer 和笔试分别标出 24 小时、48 小时内到期](docs/images/demo-pipeline.png)
+无需邮箱、微信或 `.env` 文件。准备 Git 和 Node.js 22.13+，在 PowerShell 执行以下命令。已经跑过演示时，按 `Ctrl+C` 停止，在项目目录只执行最后一行。已有 `.env` 时会沿用其中的设置。
+
+```powershell
+git clone https://github.com/wind127/jobnote.git
+cd jobnote
+npm ci
+npm run build
+node --env-file-if-exists=.env dist/cli.js serve
+```
+
+1. 若看到 `.env not found. Continuing without it.`，等待启动即可。按终端显示的地址打开[个人岗位表](http://127.0.0.1:3210)。首次使用时空表正常。点「导入已有进度」，粘贴制表符分隔的记录，或上传 TXT / TSV，再点「交给 AI 核对」。
+2. 这一步只加入本机队列。队列可能包含其他待核对记录，先确认允许助手读取哪些数据。获准后，在项目目录另开终端，请助手按[核对队列格式](docs/QWENWORK_TASK.md#ai-核对队列)只执行 `ai-batch` 和 `ai-submit`，两条命令都用 `node --env-file-if-exists=.env dist/cli.js` 作为前缀。
+3. 刷新页面，核对岗位、原始备注和等待更多证据的记录。跳过邮件轮次和微信推送。
+
+![演示中的三条虚构待办。青屿智能的 Offer 还剩 6 小时，澄光科技的笔试还剩 36 小时，木序网络的一面在 68 小时后。](docs/images/deadlines.svg)
 
 ## 哪些通知值得马上处理
 
@@ -75,9 +95,9 @@ node --env-file=.env dist/cli.js serve
 1. 首轮整理成功后，按[任务说明](docs/QWENWORK_TASK.md)在千问办公[创建或复用定时任务](https://docs.qwenwork.cn/desktop/scheduled-tasks)「求职记｜邮箱进展」。工作目录用项目绝对路径，每 4 小时执行一次，要求每次先读取任务说明，并使用实际路径。
 2. 将结果指定到[已连接的微信 IM 私聊](https://docs.qwenwork.cn/desktop/im-channels)，不重复建任务。立即执行一次，核对任务记录和网页数据。仅当 `should_send` 为真时发送摘要，并在目标会话确认送达。无摘要时如实标记未验证，读信失败时暂停后续调度。
 
-[命令行导入](docs/QWENWORK_TASK.md#ai-核对队列)也可用 `node --env-file=.env dist/cli.js ai-import <文件路径>` 将表格加入同一队列。
+[命令行导入](docs/QWENWORK_TASK.md#ai-核对队列)也可用 `node --env-file-if-exists=.env dist/cli.js ai-import <文件路径>` 将表格加入同一队列。
 
-每次提交邮件和启动网页时，项目会自动核对已有待确认记录。也可运行 `node --env-file=.env dist/cli.js reconcile --dry-run` 预览可自动处理的数量，再运行 `node --env-file=.env dist/cli.js reconcile` 立即处理。
+每次提交邮件和启动网页时，项目会自动核对已有待确认记录。也可运行 `node --env-file-if-exists=.env dist/cli.js reconcile --dry-run` 预览可自动处理的数量，再运行 `node --env-file-if-exists=.env dist/cli.js reconcile` 立即处理。
 
 <details>
 <summary>重复投递、改期和取消怎样处理</summary>
