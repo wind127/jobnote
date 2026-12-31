@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Store } from '../store.js';
+import { compareDeadlines, deadlineTime } from '../public/deadlines.js';
 import { chooseTextPart, messageText } from '../mail.js';
 import { finishRun, makeDigest } from '../notify.js';
 import { AppError, progressStatusLabel, type MailPage, type Submission } from '../types.js';
@@ -67,6 +68,66 @@ test('identical deliveries after a UID reset keep the checkpoint and do not repe
     assert.deepEqual(store.submit(payload),{accepted:true,applied:1,reviews:0,reused:1,last_uid:8});
     assert.equal((store.dashboard() as {events:unknown[]}).events.length,2);
     assert.equal(store.scanState().last_uid,8);
+  }finally{ctx.close();}
+});
+
+test('date-only deadlines end at Beijing midnight and undated tasks stay last',()=>{
+  const day={due_date:'2026-12-31'};
+  const early={due_at:'2026-12-31T23:59:59.998+08:00'};
+  const next={due_at:'2027-01-01T00:00:00+08:00'};
+  const missing={due_date:null};
+  const invalid={due_date:'2026-02-30'};
+  assert.equal(deadlineTime(day),Date.parse('2026-12-31T15:59:59.999Z'));
+  assert.deepEqual([missing,next,day,invalid,early].sort(compareDeadlines),[early,day,next,missing,invalid]);
+  assert.equal(compareDeadlines({...day,...early},{due_at:'2026-12-31T15:59:59.998Z'}),0);
+});
+
+test('the ten-item digest keeps an earlier timed interview ahead of date-only tasks',()=>{
+  const ctx=fixture();
+  try{
+    const store=ctx.store,runId=String(store.beginRun().id);
+    const batch=store.savePage(runId,page([message(1,'邀请你参加后端工程师笔试，并请参加上午面试。')],1))!;
+    const payload=submission(store,runId,String(batch.id),[1]);
+    const original=payload.messages[0].updates[0];
+    payload.messages[0].updates=Array.from({length:10},(_,i)=>({
+      ...original,company:'示例企业'+i,application_ref:'exam-'+i,todo:{title:'当天笔试'+i,due_date:'2026-10-08'},
+    }));
+    payload.messages[0].updates.push({
+      ...original,stage:'interview_1',evidence:'请参加上午面试',todo:{title:'上午面试',due_at:'2026-10-08T09:00:00+08:00'},
+    });
+    store.submit(payload);
+    const digest=makeDigest(store,new Date('2026-10-08T00:00:00+08:00'));
+    assert.match(digest.body.split('\n')[1],/上午面试/);
+    assert.equal(digest.body.match(/当天笔试/g)?.length,9);
+    const dashboard=store.dashboard() as {todos:{title:string}[]};
+    assert.equal(dashboard.todos.length,11);
+    assert.equal(dashboard.todos[0].title,'上午面试');
+  }finally{ctx.close();}
+});
+
+test('invalid calendar dates keep the batch open for correction, including impossible leap days',()=>{
+  const ctx=fixture();
+  try{
+    const store=ctx.store,runId=String(store.beginRun().id);
+    const batch=store.savePage(runId,page([message(1)],1))!;
+    const payload=submission(store,runId,String(batch.id),[1]);
+    const update=payload.messages[0].updates[0];
+    for(const due_date of ['2026-02-29','2026-04-31','2026-00-00','2026-13-20','2100-02-29']){
+      update.todo={title:'完成笔试',due_date};
+      assert.throws(()=>store.submit(payload),{code:'BAD_TIME'});
+    }
+    update.todo={title:'完成笔试',due_at:'2026-02-30T09:00:00+08:00'};
+    assert.throws(()=>store.submit(payload),{code:'BAD_TIME'});
+    update.todo={title:'完成笔试',due_date:'2028-02-29'};
+    update.occurred_at='2026-04-31T23:30:00-05:00';
+    assert.throws(()=>store.submit(payload),{code:'BAD_TIME'});
+    assert.equal((store.dashboard() as {events:unknown[]}).events.length,0);
+    assert.equal(store.activeBatch(runId)?.id,batch.id);
+    update.occurred_at='2028-02-29T00:30:00+08:00';
+    store.submit(payload);
+    const after=store.dashboard() as {todos:{due_date:string}[];events:{occurred_at:string}[]};
+    assert.equal(after.todos[0].due_date,'2028-02-29');
+    assert.equal(after.events[0].occurred_at,'2028-02-28T16:30:00.000Z');
   }finally{ctx.close();}
 });
 

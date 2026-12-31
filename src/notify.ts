@@ -1,4 +1,5 @@
 import { Store } from './store.js';
+import { compareDeadlines, deadlineTime } from './public/deadlines.js';
 import { AppError, STAGE_LABELS, progressStatusLabel, type Stage } from './types.js';
 
 type Row = Record<string, unknown>;
@@ -23,13 +24,13 @@ export function makeDigest(store: Store, at = new Date()): {title:string;body:st
   const failed=store.db.prepare("SELECT COUNT(*) AS count FROM failures WHERE status IN ('pending','skipped','retry_requested')").get() as Row;
   const soon=at.getTime()+48*3600_000;
   const rank=(todo:Row): number => {
-    const time=todo.due_at?Date.parse(String(todo.due_at)):todo.due_date?Date.parse(String(todo.due_date)+'T23:59:59+08:00'):null;
-    if(time===null||!Number.isFinite(time)) return 3;
+    const time=deadlineTime(todo);
+    if(!Number.isFinite(time)) return 3;
     if(time<at.getTime())return 0;
     if(time<=soon)return 1;
     return 2;
   };
-  todos.sort((a,b)=>rank(a)-rank(b)||String(a.due_at??a.due_date??'').localeCompare(String(b.due_at??b.due_date??'')));
+  todos.sort(compareDeadlines);
   const lines:string[]=[];
   if(todos.length){
     lines.push(`待办 ${todos.length} 项`);

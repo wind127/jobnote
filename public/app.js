@@ -1,4 +1,5 @@
 import {groupProgressRows} from './sorting.js';
+import {compareDeadlines, deadlineTime} from './deadlines.js';
 
 const STAGE={applied:'投递',screening:'简历筛选',assessment:'测评',written_test:'笔试',ai_interview:'AI 面试',interview_1:'一面',interview_2:'二面',interview_3:'三面',offer:'Offer',rejected:'流程结束'};
 const LEGACY_STAGE={interview:'轮次待核对',other:'阶段待核对'};
@@ -76,8 +77,14 @@ async function refresh(silent=false){try{const response=await fetch('/api/dashbo
 async function action(url,body,message){try{await api(url,body);showToast(message);await refresh();return true;}catch(error){showToast(error.message);return false;}}
 function appendText(parent,tag,className,text){const child=el(tag,className,text);parent.append(child);return child;}
 function emptyBox(title,detail){const box=el('div','empty-box');appendText(box,'strong','',title);appendText(box,'p','',detail);return box;}
-function sortTodos(a,b){const ranks={overdue:0,critical:1,soon:2,later:3,undated:4};return ranks[todoTier(a).className]-ranks[todoTier(b).className]||String(a.due_at||a.due_date||'').localeCompare(String(b.due_at||b.due_date||''));}
-function todoTier(item){const due=item.due_at?Date.parse(item.due_at):item.due_date?Date.parse(`${item.due_date}T23:59:59+08:00`):NaN;if(!Number.isFinite(due))return {name:'时间待定',className:'undated'};if(due<Date.now())return {name:'已逾期',className:'overdue'};if(due<Date.now()+24*3600_000)return {name:'24 小时内',className:'critical'};if(due<Date.now()+48*3600_000)return {name:'48 小时内',className:'soon'};return {name:'时间充裕',className:'later'};}
+function todoTier(item,now=Date.now()){
+  const due=deadlineTime(item);
+  if(!Number.isFinite(due))return {name:'时间待定',className:'undated'};
+  if(due<now)return {name:'已逾期',className:'overdue'};
+  if(due<now+24*3600_000)return {name:'24 小时内',className:'critical'};
+  if(due<=now+48*3600_000)return {name:'48 小时内',className:'soon'};
+  return {name:'时间充裕',className:'later'};
+}
 function reviewTodo(review){if(!review.todo_json)return null;try{return JSON.parse(review.todo_json);}catch{return null;}}
 function renderTodoTable(container,items,completed=false){
   if(!items.length){container.append(emptyBox($('todo-search').value?'没有匹配的事项':completed?'暂无已完成事项':todoView==='overdue'?'没有逾期事项':'当前没有待处理事项',$('todo-search').value?'试试其他关键词。':todoView==='pending'?'新的测评、笔试和面试安排会显示在这里。':'切换其他分类查看任务。'));return;}
@@ -106,7 +113,12 @@ function renderTodoTable(container,items,completed=false){
 }
 function renderTodos(){
   const open=state.todos.filter(todo=>todo.status==='open');
-  const groups={pending:open.filter(todo=>todoTier(todo).className!=='overdue').sort(sortTodos),overdue:open.filter(todo=>todoTier(todo).className==='overdue').sort((a,b)=>sortTodos(b,a)),done:state.todos.filter(todo=>todo.status==='done')};
+  const now=Date.now();
+  const groups={
+    pending:open.filter(todo=>todoTier(todo,now).className!=='overdue').sort(compareDeadlines),
+    overdue:open.filter(todo=>todoTier(todo,now).className==='overdue').sort((a,b)=>compareDeadlines(b,a)),
+    done:state.todos.filter(todo=>todo.status==='done'),
+  };
   for(const [key,items] of Object.entries(groups))$(`todo-${key}-count`).textContent=items.length;
   for(const tab of document.querySelectorAll('[data-todo-view]'))tab.setAttribute('aria-pressed',String(tab.dataset.todoView===todoView));
   $('nav-todo-count').textContent=open.length;$('pending-count').textContent=groups.pending.length;

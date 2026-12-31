@@ -4,11 +4,20 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { AppError, type MailPage, type Submission, STAGES, SELECTABLE_STAGES, STATUSES, CLASSIFICATIONS, STAGE_LABELS, progressStatusLabel, type UpdateInput } from './types.js';
 import { parseManualProgress, type ManualProgressRow } from './manual-import.js';
+import { calendarDay, compareDeadlines } from './public/deadlines.js';
 
 type Row = Record<string, unknown>;
 const nowIso = () => new Date().toISOString();
 const clean = (value: unknown, max = 250) => typeof value === 'string' ? value.trim().slice(0, max) : '';
-const iso = (value: unknown) => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
+function iso(value:unknown): string|null {
+  if(typeof value!=='string')return null;
+  // Check the input date before converting an offset timestamp to UTC. Date.parse
+  // otherwise silently normalizes e.g. February 30 into the following month.
+  const day=/^(\d{4}-\d{2}-\d{2})(?=$|[Tt\s])/.exec(value.trim())?.[1];
+  if(day&&!calendarDay(day))return null;
+  const time=Date.parse(value);
+  return Number.isFinite(time)?new Date(time).toISOString():null;
+}
 const keyOf = (value: string) => value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
 const asRows = (rows: unknown[]) => rows as Row[];
 // A review is one unresolved application/stage, while every email remains an event.
@@ -222,7 +231,7 @@ export class Store {
     if (input.todo) {
       if (!clean(input.todo.title,250)) throw new AppError('BAD_TODO','待办标题为空。');
       if (input.todo.due_at && !iso(input.todo.due_at)) throw new AppError('BAD_TIME','截止时间无效。');
-      if (input.todo.due_date && !/^\d{4}-\d{2}-\d{2}$/.test(input.todo.due_date)) throw new AppError('BAD_TIME','截止日期无效。');
+      if (input.todo.due_date && !calendarDay(input.todo.due_date)) throw new AppError('BAD_TIME','截止日期无效。');
     }
   }
 
@@ -623,7 +632,7 @@ export class Store {
 
   dashboard(): object {
     const applications=asRows(this.db.prepare('SELECT * FROM applications ORDER BY last_event_at DESC').all());
-    const todos=asRows(this.db.prepare('SELECT * FROM todos ORDER BY COALESCE(due_at,due_date) ASC').all());
+    const todos=asRows(this.db.prepare('SELECT * FROM todos').all()).sort(compareDeadlines);
     const events=asRows(this.db.prepare('SELECT e.*,m.subject,m.sender,m.received_at FROM events e JOIN mail_sources m ON m.source_key=e.source_key ORDER BY e.occurred_at DESC').all());
     const manual_updates=asRows(this.db.prepare('SELECT * FROM manual_updates ORDER BY created_at DESC').all());
     const manual_review_open=Number((this.db.prepare("SELECT COUNT(*) AS count FROM manual_review_items WHERE state='open'").get() as Row).count);
